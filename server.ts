@@ -100,7 +100,6 @@ app.get('/api/trending', async (req, res) => {
   const cacheKey = `catalog:${feed}:${mediaType}`;
 
   try {
-    // Cache for 6 hours (21600s) in D1
     const { data: movies, cached, stale } = await withD1Cache(
       cacheKey,
       21600,
@@ -238,3 +237,7 @@ if (process.env.NODE_ENV !== 'production' && !workerEnv.DB) {
 
     const port = Number(process.env.PORT) || 3000;
     app.listen(port, '0.0.0.0', () => {
+      console.log(`Server listening on http://0.0.0.0:${port}`);
+    });
+  })();
+}
