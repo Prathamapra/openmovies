@@ -1,0 +1,221 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Search as SearchIcon, X } from 'lucide-react';
+import { ANIME_GENRES, CURATED_ANIME } from '../data/movies';
+import { Movie } from '../types/movie';
+import { MoviePoster } from '../components/MoviePoster';
+
+export type AnimeFeed = 'trending' | 'airing' | 'popular' | 'top_rated';
+
+interface AnimePageProps {
+  onPlayMovie: (movie: Movie, season?: number, episode?: number) => void;
+  isSaved: (imdbId: string) => boolean;
+  onToggleSave: (movie: Movie) => void;
+}
+
+const ANIME_FEEDS: { id: AnimeFeed; label: string }[] = [
+  { id: 'trending', label: 'Trending' },
+  { id: 'airing', label: 'Airing Now' },
+  { id: 'popular', label: 'Most Popular' },
+  { id: 'top_rated', label: 'Top Rated' },
+];
+
+export const AnimePage: React.FC<AnimePageProps> = ({
+  onPlayMovie,
+  isSaved,
+  onToggleSave,
+}) => {
+  const [selectedFeed, setSelectedFeed] = useState<AnimeFeed>('trending');
+  const [selectedGenre, setSelectedGenre] = useState<string>('All');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [debouncedQuery, setDebouncedQuery] = useState<string>('');
+  const [animeList, setAnimeList] = useState<Movie[]>(CURATED_ANIME);
+  const [loading, setLoading] = useState<boolean>(true);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedQuery(searchQuery.trim()), 260);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+
+    const params = new URLSearchParams();
+    params.set('feed', selectedFeed);
+    if (selectedGenre !== 'All') params.set('genre', selectedGenre);
+    if (debouncedQuery.length >= 2) params.set('q', debouncedQuery);
+
+    fetch(`/api/anime?${params.toString()}`, { signal: controller.signal })
+      .then((res) => (res.ok ? (res.json() as Promise<{ anime?: Movie[] }>) : { anime: [] }))
+      .then((data) => {
+        if (Array.isArray(data.anime) && data.anime.length > 0) {
+          setAnimeList(data.anime);
+        } else if (!debouncedQuery && selectedGenre === 'All') {
+          setAnimeList(CURATED_ANIME);
+        } else {
+          setAnimeList([]);
+        }
+      })
+      .catch((err) => {
+        if ((err as Error).name !== 'AbortError') {
+          if (!debouncedQuery && selectedGenre === 'All') {
+            setAnimeList(CURATED_ANIME);
+          }
+        }
+      })
+      .finally(() => setLoading(false));
+
+    return () => controller.abort();
+  }, [selectedFeed, selectedGenre, debouncedQuery]);
+
+  const fallbackMatches = useMemo(() => {
+    if (animeList.length > 0 || loading) return animeList;
+    const q = debouncedQuery.toLowerCase();
+    return CURATED_ANIME.filter((item) => {
+      const genreOk =
+        selectedGenre === 'All' ||
+        item.genres.some((g) => g.toLowerCase() === selectedGenre.toLowerCase());
+      const queryOk =
+        !q ||
+        item.title.toLowerCase().includes(q) ||
+        item.cast.toLowerCase().includes(q) ||
+        (item.anilistId || '').includes(q);
+      return genreOk && queryOk;
+    });
+  }, [animeList, loading, debouncedQuery, selectedGenre]);
+
+  const resetFilters = () => {
+    setSelectedFeed('trending');
+    setSelectedGenre('All');
+    setSearchQuery('');
+  };
+
+  return (
+    <div className="mx-auto max-w-[1440px] px-4 sm:px-8 py-10 pb-20">
+      <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-zinc-800/80 pb-6">
+        <div>
+          <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-white">
+            Anime
+          </h1>
+          <p className="mt-2 max-w-2xl text-sm sm:text-[15px] text-zinc-400">
+            Watch trending, currently airing, and top-rated anime series and films powered by AniList IDs.
+          </p>
+        </div>
+
+        {/* Feed Selector */}
+        <div className="flex items-center gap-1 p-1 rounded-lg bg-[#111114] border border-zinc-800/80 overflow-x-auto max-w-full shrink-0">
+          {ANIME_FEEDS.map((tab) => {
+            const active = selectedFeed === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setSelectedFeed(tab.id)}
+                className={`rounded-md px-3.5 py-1.5 text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
+                  active ? 'bg-[#E11D48] text-white' : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+      </header>
+
+      {/* Search & Genre Toolbar */}
+      <div className="mt-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="relative flex-1 max-w-md">
+            <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search anime titles (Attack on Titan, Solo Leveling)..."
+              aria-label="Search anime"
+              className="w-full rounded-lg border border-zinc-800 bg-[#111114] pl-10 pr-10 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-[#E11D48] focus:outline-none"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear anime search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white transition-colors"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          <span className="text-xs text-zinc-400 tabular-nums whitespace-nowrap">
+            {loading
+              ? 'Loading AniList catalog...'
+              : `${fallbackMatches.length} ${fallbackMatches.length === 1 ? 'anime' : 'anime titles'}`}
+          </span>
+        </div>
+
+        {/* Genre Tabs */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-2 border-b border-zinc-800/80" role="tablist" aria-label="Filter anime by genre">
+          {ANIME_GENRES.map((genre) => {
+            const active = selectedGenre === genre;
+            return (
+              <button
+                key={genre}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setSelectedGenre(genre)}
+                className={`rounded-lg px-3.5 py-2 text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
+                  active
+                    ? 'bg-zinc-100 text-zinc-950'
+                    : 'bg-[#111114] text-zinc-400 border border-zinc-800/80 hover:text-zinc-100 hover:border-zinc-700'
+                }`}
+              >
+                {genre}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Results Grid */}
+      {loading && fallbackMatches.length === 0 ? (
+        <div className="mt-8 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-5">
+          {Array.from({ length: 10 }).map((_, i) => (
+            <div key={i} className="space-y-2.5 animate-pulse">
+              <div className="aspect-[3/4] w-full rounded-xl bg-zinc-900 border border-zinc-800/60" />
+              <div className="h-4 w-3/4 rounded bg-zinc-900" />
+              <div className="h-3 w-1/2 rounded bg-zinc-900" />
+            </div>
+          ))}
+        </div>
+      ) : fallbackMatches.length > 0 ? (
+        <div className="mt-8 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-x-5 gap-y-8">
+          {fallbackMatches.map((item) => (
+            <MoviePoster
+              key={item.imdbId}
+              movie={item}
+              onPlay={(selected) => onPlayMovie(selected, 1, 1)}
+              isSaved={isSaved(item.imdbId)}
+              onToggleSave={onToggleSave}
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="mt-16 flex flex-col items-center justify-center rounded-xl border border-zinc-800/80 bg-[#111114] px-6 py-16 text-center">
+          <h2 className="font-display text-xl font-semibold text-white">No anime match your filters</h2>
+          <p className="mt-2 max-w-md text-sm text-zinc-400">
+            Try switching to All genres or clearing your search query, or use Stream ID to open any AniList ID directly.
+          </p>
+          <button
+            type="button"
+            onClick={resetFilters}
+            className="mt-5 rounded-lg bg-[#E11D48] px-4 py-2 text-sm font-semibold text-white hover:bg-[#BE123C] transition-colors"
+          >
+            Reset filters
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};

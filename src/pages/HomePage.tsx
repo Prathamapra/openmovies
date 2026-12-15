@@ -1,0 +1,479 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowRight, Bookmark, Globe, Play } from 'lucide-react';
+import { CURATED_ANIME, CURATED_MOVIES, CURATED_TV_SHOWS, HERO_MOVIE } from '../data/movies';
+import { Movie } from '../types/movie';
+import { MoviePoster } from '../components/MoviePoster';
+
+interface HomePageProps {
+  onPlayMovie: (movie: Movie) => void;
+  onExploreFilter: (opts: {
+    genre?: string;
+    language?: string;
+    region?: string;
+    feed?: 'all' | 'trending' | 'new_releases' | 'top_rated';
+    mediaType?: 'all' | 'movie' | 'tv';
+  }) => void;
+  onOpenAnime: () => void;
+  isSaved: (imdbId: string) => boolean;
+  onToggleSave: (movie: Movie) => void;
+  recentMovies: Movie[];
+}
+
+const QUICK_LANGUAGES = [
+  'Hindi',
+  'Tamil',
+  'Telugu',
+  'Malayalam',
+  'Korean',
+  'Japanese',
+  'Spanish',
+  'French',
+  'English',
+];
+const QUICK_REGIONS = [
+  { id: 'south-asia', label: 'South Asia (India)' },
+  { id: 'east-asia', label: 'East Asia' },
+  { id: 'europe', label: 'Europe' },
+  { id: 'latin-america', label: 'Latin America' },
+];
+
+export const HomePage: React.FC<HomePageProps> = ({
+  onPlayMovie,
+  onExploreFilter,
+  onOpenAnime,
+  isSaved,
+  onToggleSave,
+  recentMovies,
+}) => {
+  const [trendingMovies, setTrendingMovies] = useState<Movie[]>([]);
+  const [trendingShows, setTrendingShows] = useState<Movie[]>([]);
+  const [trendingAnime, setTrendingAnime] = useState<Movie[]>([]);
+  const [newReleases, setNewReleases] = useState<Movie[]>([]);
+  const [topRatedWeb, setTopRatedWeb] = useState<Movie[]>([]);
+  const [loadingFeeds, setLoadingFeeds] = useState(true);
+  const [heroMode, setHeroMode] = useState<'featured' | 'trending'>('featured');
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadFeeds() {
+      try {
+        const [trendingRes, tvRes, animeRes, newRes, topRes] = await Promise.all([
+          fetch('/api/trending?feed=trending&type=movie', { signal: controller.signal }),
+          fetch('/api/trending?feed=trending&type=tv', { signal: controller.signal }),
+          fetch('/api/anime?feed=trending', { signal: controller.signal }),
+          fetch('/api/trending?feed=new_releases&type=movie', { signal: controller.signal }),
+          fetch('/api/trending?feed=top_rated&type=movie', { signal: controller.signal }),
+        ]);
+
+        const [trendingData, tvData, animeData, newData, topData] = await Promise.all([
+          trendingRes.ok ? (trendingRes.json() as Promise<{ movies?: Movie[] }>) : { movies: [] },
+          tvRes.ok ? (tvRes.json() as Promise<{ movies?: Movie[] }>) : { movies: [] },
+          animeRes.ok ? (animeRes.json() as Promise<{ anime?: Movie[] }>) : { anime: [] },
+          newRes.ok ? (newRes.json() as Promise<{ movies?: Movie[] }>) : { movies: [] },
+          topRes.ok ? (topRes.json() as Promise<{ movies?: Movie[] }>) : { movies: [] },
+        ]);
+
+        if (Array.isArray(trendingData.movies)) setTrendingMovies(trendingData.movies);
+        if (Array.isArray(tvData.movies)) setTrendingShows(tvData.movies);
+        if (Array.isArray(animeData.anime)) setTrendingAnime(animeData.anime);
+        if (Array.isArray(newData.movies)) setNewReleases(newData.movies);
+        if (Array.isArray(topData.movies)) setTopRatedWeb(topData.movies);
+      } catch (err) {
+        if ((err as Error).name !== 'AbortError') {
+          // Curated fallback displays cleanly
+        }
+      } finally {
+        setLoadingFeeds(false);
+      }
+    }
+
+    void loadFeeds();
+    return () => controller.abort();
+  }, []);
+
+  const trendingLead = useMemo(
+    () => trendingMovies.find((m) => m.backdropUrl || m.posterUrl) || null,
+    [trendingMovies]
+  );
+
+  const activeHero = heroMode === 'trending' && trendingLead ? trendingLead : HERO_MOVIE;
+  const heroSaved = isSaved(activeHero.imdbId);
+
+  const displayedTrending = useMemo(
+    () => (trendingMovies.length > 0 ? trendingMovies.slice(0, 10) : CURATED_MOVIES.slice(1, 11)),
+    [trendingMovies]
+  );
+
+  const displayedTvShows = useMemo(
+    () => (trendingShows.length > 0 ? trendingShows.slice(0, 10) : CURATED_TV_SHOWS.slice(0, 10)),
+    [trendingShows]
+  );
+
+  const displayedAnime = useMemo(
+    () => (trendingAnime.length > 0 ? trendingAnime.slice(0, 5) : CURATED_ANIME.slice(0, 5)),
+    [trendingAnime]
+  );
+
+  const displayedNew = useMemo(
+    () => (newReleases.length > 0 ? newReleases.slice(0, 5) : CURATED_MOVIES.slice(2, 7)),
+    [newReleases]
+  );
+
+  const displayedTop = useMemo(
+    () =>
+      topRatedWeb.length > 0
+        ? topRatedWeb.slice(0, 5)
+        : CURATED_MOVIES.filter((m) => (m.rating || 0) >= 8.5).slice(0, 5),
+    [topRatedWeb]
+  );
+
+  return (
+    <div className="pb-20">
+      {/* Dominant Cinematic Hero Spotlight */}
+      <section aria-label="Featured film" className="relative w-full overflow-hidden border-b border-zinc-800/80">
+        <div className="relative min-h-[520px] lg:min-h-[600px] w-full flex items-end">
+          <img
+            src={activeHero.backdropUrl || activeHero.posterUrl || HERO_MOVIE.backdropUrl}
+            alt={`${activeHero.title} backdrop`}
+            referrerPolicy="no-referrer"
+            onError={(e) => {
+              const target = e.currentTarget;
+              if (HERO_MOVIE.backdropUrl && target.src !== HERO_MOVIE.backdropUrl) {
+                target.src = HERO_MOVIE.backdropUrl;
+              }
+            }}
+            className="absolute inset-0 h-full w-full object-cover object-center"
+          />
+
+          {/* Measured Contrast Scrims */}
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-t from-[#070709] via-[#070709]/65 to-[#070709]/25"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-r from-[#070709]/95 via-[#070709]/70 to-transparent"
+          />
+
+          <div className="relative z-10 mx-auto w-full max-w-[1440px] px-4 sm:px-8 py-12 lg:py-16">
+            <div className="max-w-2xl space-y-4">
+              {trendingLead && (
+                <div className="inline-flex items-center gap-1 rounded-lg bg-[#111114]/85 p-1 border border-zinc-800/80">
+                  <button
+                    type="button"
+                    onClick={() => setHeroMode('featured')}
+                    className={`rounded-md px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+                      heroMode === 'featured'
+                        ? 'bg-zinc-100 text-zinc-950'
+                        : 'text-zinc-300 hover:text-white'
+                    }`}
+                  >
+                    Editor&apos;s Pick
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHeroMode('trending')}
+                    className={`rounded-md px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+                      heroMode === 'trending'
+                        ? 'bg-[#E11D48] text-white'
+                        : 'text-zinc-300 hover:text-white'
+                    }`}
+                  >
+                    #1 Trending Now
+                  </button>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-zinc-300 tabular-nums">
+                <span>{heroMode === 'trending' ? 'Trending #1 Worldwide' : 'Featured Selection'}</span>
+                {activeHero.year && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>{activeHero.year}</span>
+                  </>
+                )}
+                {activeHero.genres.length > 0 && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>{activeHero.genres.slice(0, 2).join(', ')}</span>
+                  </>
+                )}
+                {activeHero.runtime && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>{activeHero.runtime}</span>
+                  </>
+                )}
+                {activeHero.languages && activeHero.languages.length > 0 && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>{activeHero.languages[0]}</span>
+                  </>
+                )}
+                <span aria-hidden="true">·</span>
+                <span className="font-mono text-xs text-zinc-300">{activeHero.imdbId}</span>
+              </div>
+
+              <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-white text-balance">
+                {activeHero.title}
+              </h1>
+
+              {activeHero.synopsis && (
+                <p className="text-[15px] sm:text-base leading-relaxed text-zinc-300 max-w-xl line-clamp-3">
+                  {activeHero.synopsis}
+                </p>
+              )}
+
+              {activeHero.director && (
+                <p className="text-xs sm:text-sm text-zinc-400">
+                  Directed by {activeHero.director}
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => onPlayMovie(activeHero)}
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#E11D48] px-6 py-3 text-sm font-semibold text-white hover:bg-[#BE123C] transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48] focus-visible:ring-offset-2 focus-visible:ring-offset-[#070709]"
+                >
+                  <Play className="w-4 h-4 fill-current" />
+                  Watch Now
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onToggleSave(activeHero)}
+                  className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-[#111114]/85 px-5 py-3 text-sm font-medium text-zinc-100 hover:border-zinc-500 hover:bg-[#18181b] transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48]"
+                >
+                  <Bookmark className={`w-4 h-4 ${heroSaved ? 'fill-current text-[#E11D48]' : ''}`} />
+                  {heroSaved ? 'Saved to Watchlist' : 'Add to Watchlist'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div className="mx-auto max-w-[1440px] px-4 sm:px-8 space-y-14 mt-10">
+        {/* Language & Region Quick Bar */}
+        <section aria-label="Filter by language or region" className="rounded-xl border border-zinc-800/80 bg-[#111114] p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div className="flex items-center gap-2.5 text-sm font-medium text-zinc-200 shrink-0">
+            <Globe className="w-4 h-4 text-[#E11D48]" />
+            <span>Browse by language or region</span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {QUICK_LANGUAGES.map((lang) => (
+              <button
+                key={lang}
+                type="button"
+                onClick={() => onExploreFilter({ language: lang })}
+                className="rounded-lg border border-zinc-800 bg-[#070709] px-3 py-1.5 text-xs font-medium text-zinc-300 hover:border-zinc-600 hover:text-white transition-colors whitespace-nowrap"
+              >
+                {lang}
+              </button>
+            ))}
+            <span className="hidden sm:inline text-zinc-700" aria-hidden="true">|</span>
+            {QUICK_REGIONS.map((reg) => (
+              <button
+                key={reg.id}
+                type="button"
+                onClick={() => onExploreFilter({ region: reg.id })}
+                className="rounded-lg border border-zinc-800 bg-[#070709] px-3 py-1.5 text-xs font-medium text-zinc-300 hover:border-zinc-600 hover:text-white transition-colors whitespace-nowrap"
+              >
+                {reg.label}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* Recently Watched */}
+        {recentMovies.length > 0 && (
+          <section aria-labelledby="recent-heading">
+            <div className="flex items-baseline justify-between gap-4 mb-5">
+              <h2 id="recent-heading" className="font-display text-2xl font-semibold tracking-tight text-white">
+                Continue Watching
+              </h2>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-5">
+              {recentMovies.slice(0, 5).map((movie) => (
+                <MoviePoster
+                  key={movie.imdbId}
+                  movie={movie}
+                  onPlay={onPlayMovie}
+                  isSaved={isSaved(movie.imdbId)}
+                  onToggleSave={onToggleSave}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Trending Now (Live from Web) */}
+        <section aria-labelledby="trending-heading">
+          <div className="flex items-baseline justify-between gap-4 mb-5">
+            <h2 id="trending-heading" className="font-display text-2xl font-semibold tracking-tight text-white">
+              Trending Movies
+            </h2>
+            <button
+              type="button"
+              onClick={() => onExploreFilter({ feed: 'trending', mediaType: 'movie' })}
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-zinc-400 hover:text-white transition-colors whitespace-nowrap shrink-0"
+            >
+              View all trending movies
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+          {loadingFeeds && trendingMovies.length === 0 ? (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-5">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <div key={i} className="space-y-2.5 animate-pulse">
+                  <div className="aspect-[3/4] w-full rounded-xl bg-zinc-900 border border-zinc-800/60" />
+                  <div className="h-4 w-3/4 rounded bg-zinc-900" />
+                  <div className="h-3 w-1/2 rounded bg-zinc-900" />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-x-5 gap-y-8">
+              {displayedTrending.map((movie) => (
+                <MoviePoster
+                  key={movie.imdbId}
+                  movie={movie}
+                  onPlay={onPlayMovie}
+                  isSaved={isSaved(movie.imdbId)}
+                  onToggleSave={onToggleSave}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Trending TV Shows */}
+        <section aria-labelledby="trending-tv-heading">
+          <div className="flex items-baseline justify-between gap-4 mb-5">
+            <h2 id="trending-tv-heading" className="font-display text-2xl font-semibold tracking-tight text-white">
+              Trending TV Shows
+            </h2>
+            <button
+              type="button"
+              onClick={() => onExploreFilter({ feed: 'trending', mediaType: 'tv' })}
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-zinc-400 hover:text-white transition-colors whitespace-nowrap shrink-0"
+            >
+              Browse all TV shows
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+          {loadingFeeds && trendingShows.length === 0 ? (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-5">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <div key={i} className="space-y-2.5 animate-pulse">
+                  <div className="aspect-[3/4] w-full rounded-xl bg-zinc-900 border border-zinc-800/60" />
+                  <div className="h-4 w-3/4 rounded bg-zinc-900" />
+                  <div className="h-3 w-1/2 rounded bg-zinc-900" />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-x-5 gap-y-8">
+              {displayedTvShows.map((show) => (
+                <MoviePoster
+                  key={show.imdbId}
+                  movie={show}
+                  onPlay={onPlayMovie}
+                  isSaved={isSaved(show.imdbId)}
+                  onToggleSave={onToggleSave}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Trending Anime */}
+        <section aria-labelledby="trending-anime-heading">
+          <div className="flex items-baseline justify-between gap-4 mb-5">
+            <h2 id="trending-anime-heading" className="font-display text-2xl font-semibold tracking-tight text-white">
+              Trending Anime
+            </h2>
+            <button
+              type="button"
+              onClick={onOpenAnime}
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-zinc-400 hover:text-white transition-colors whitespace-nowrap shrink-0"
+            >
+              Browse all anime
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-5">
+            {displayedAnime.map((anime) => (
+              <MoviePoster
+                key={anime.imdbId}
+                movie={anime}
+                onPlay={onPlayMovie}
+                isSaved={isSaved(anime.imdbId)}
+                onToggleSave={onToggleSave}
+              />
+            ))}
+          </div>
+        </section>
+
+        {/* New & Recent Releases */}
+        <section aria-labelledby="new-releases-heading">
+          <div className="flex items-baseline justify-between gap-4 mb-5">
+            <h2 id="new-releases-heading" className="font-display text-2xl font-semibold tracking-tight text-white">
+              Recent Releases
+            </h2>
+            <button
+              type="button"
+              onClick={() => onExploreFilter({ feed: 'new_releases' })}
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-zinc-400 hover:text-white transition-colors whitespace-nowrap shrink-0"
+            >
+              Browse new releases
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-5">
+            {displayedNew.map((movie) => (
+              <MoviePoster
+                key={movie.imdbId}
+                movie={movie}
+                onPlay={onPlayMovie}
+                isSaved={isSaved(movie.imdbId)}
+                onToggleSave={onToggleSave}
+              />
+            ))}
+          </div>
+        </section>
+
+        {/* Top Rated Worldwide */}
+        <section aria-labelledby="top-rated-heading">
+          <div className="flex items-baseline justify-between gap-4 mb-5">
+            <h2 id="top-rated-heading" className="font-display text-2xl font-semibold tracking-tight text-white">
+              Top Rated Worldwide
+            </h2>
+            <button
+              type="button"
+              onClick={() => onExploreFilter({ feed: 'top_rated' })}
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-zinc-400 hover:text-white transition-colors whitespace-nowrap shrink-0"
+            >
+              Explore top rated
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-5">
+            {displayedTop.map((movie) => (
+              <MoviePoster
+                key={movie.imdbId}
+                movie={movie}
+                onPlay={onPlayMovie}
+                isSaved={isSaved(movie.imdbId)}
+                onToggleSave={onToggleSave}
+              />
+            ))}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+};

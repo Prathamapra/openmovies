@@ -1,0 +1,389 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Play, Search as SearchIcon, X } from 'lucide-react';
+import { CURATED_ANIME, CURATED_MOVIES, CURATED_TV_SHOWS, findCuratedMovie } from '../data/movies';
+import { Movie } from '../types/movie';
+import { MoviePoster } from '../components/MoviePoster';
+import { extractImdbId } from '../components/DirectStreamModal';
+
+interface SearchPageProps {
+  onPlayMovie: (movie: Movie, season?: number, episode?: number) => void;
+  isSaved: (imdbId: string) => boolean;
+  onToggleSave: (movie: Movie) => void;
+}
+
+type SearchTypeFilter = 'all' | 'movie' | 'tv' | 'anime';
+
+const SUGGESTED_QUERIES = [
+  'Attack on Titan',
+  'The Flash',
+  'Solo Leveling',
+  'Inception',
+  'Breaking Bad',
+  'Parasite',
+];
+
+export const SearchPage: React.FC<SearchPageProps> = ({
+  onPlayMovie,
+  isSaved,
+  onToggleSave,
+}) => {
+  const [query, setQuery] = useState('');
+  const [typeFilter, setTypeFilter] = useState<SearchTypeFilter>('all');
+  const [liveResults, setLiveResults] = useState<Movie[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const [searchError, setSearchError] = useState(false);
+
+  const detectedImdbId = useMemo(() => extractImdbId(query), [query]);
+
+  const curatedMatches = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    const pool = [...CURATED_MOVIES, ...CURATED_TV_SHOWS, ...CURATED_ANIME];
+    return pool.filter(
+      (m) =>
+        m.title.toLowerCase().includes(q) ||
+        (m.director && m.director.toLowerCase().includes(q)) ||
+        m.cast.toLowerCase().includes(q) ||
+        m.imdbId.toLowerCase().includes(q) ||
+        (m.anilistId && m.anilistId.includes(q)) ||
+        m.genres.some((g) => g.toLowerCase().includes(q)) ||
+        (m.languages || []).some((l) => l.toLowerCase().includes(q)) ||
+        (m.regions || []).some((r) => r.toLowerCase().includes(q))
+    );
+  }, [query]);
+
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (trimmed.length < 2) {
+      setLiveResults([]);
+      setIsSearching(false);
+      setSearchError(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    setIsSearching(true);
+    setSearchError(false);
+
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/search?q=${encodeURIComponent(trimmed)}`, {
+          signal: controller.signal,
+        });
+        if (!res.ok) {
+          throw new Error('Search request failed');
+        }
+        const data = (await res.json()) as { results?: Movie[]; degraded?: boolean };
+        const items = Array.isArray(data.results) ? data.results : [];
+        const mapped: Movie[] = items.map((item) => {
+          const existing = findCuratedMovie(item.imdbId);
+          if (existing) {
+            return {
+              ...existing,
+              tmdbId: item.tmdbId || existing.tmdbId,
+              anilistId: item.anilistId || existing.anilistId,
+              mediaType: item.mediaType || existing.mediaType,
+              posterUrl: item.posterUrl || existing.posterUrl,
+            };
+          }
+          const resolvedType =
+            item.mediaType === 'anime' ? 'anime' : item.mediaType === 'tv' ? 'tv' : 'movie';
+          return {
+            imdbId: item.imdbId,
+            tmdbId: item.tmdbId,
+            anilistId: item.anilistId,
+            mediaType: resolvedType,
+            title: item.title,
+            year: item.year,
+            runtime: item.runtime,
+            genres:
+              item.genres && item.genres.length > 0
+                ? item.genres
+                : [resolvedType === 'anime' ? 'Anime' : resolvedType === 'tv' ? 'TV Series' : 'Movie'],
+            director: item.director,
+            cast: item.cast || '',
+            synopsis: item.synopsis,
+            rating: item.rating,
+            posterUrl: item.posterUrl,
+            backdropUrl: item.backdropUrl,
+            languages: item.languages,
+            regions: item.regions,
+            totalEpisodes: item.totalEpisodes,
+            isLiveResult: true,
+          };
+        });
+        setLiveResults(mapped);
+        setSearchError(Boolean(data.degraded && mapped.length === 0));
+      } catch (err) {
+        if ((err as Error).name !== 'AbortError') {
+          setLiveResults([]);
+          setSearchError(true);
+        }
+      } finally {
+        setIsSearching(false);
+      }
+    }, 280);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query]);
+
+  const combinedResults = useMemo(() => {
+    const byId = new Map<string, Movie>();
+    for (const m of curatedMatches) {
+      byId.set(m.imdbId.toLowerCase(), m);
+    }
+    for (const m of liveResults) {
+      const key = m.imdbId.toLowerCase();
+      if (!byId.has(key)) {
+        byId.set(key, m);
+      }
+    }
+    const all = Array.from(byId.values());
+    if (typeFilter === 'all') return all;
+    return all.filter((item) => {
+      const itemType: 'movie' | 'tv' | 'anime' =
+        item.mediaType === 'anime' ? 'anime' : item.mediaType === 'tv' ? 'tv' : 'movie';
+      return itemType === typeFilter;
+    });
+  }, [curatedMatches, liveResults, typeFilter]);
+
+  const handleDirectImdbLaunch = (asType: 'movie' | 'tv') => {
+    if (!detectedImdbId) return;
+    const match =
+      findCuratedMovie(detectedImdbId) ||
+      liveResults.find((m) => m.imdbId.toLowerCase() === detectedImdbId);
+    if (match) {
+      onPlayMovie({ ...match, mediaType: asType }, 1, 1);
+      return;
+    }
+    onPlayMovie(
+      {
+        imdbId: detectedImdbId,
+        mediaType: asType,
+        title: `IMDb ${asType === 'tv' ? 'Series' : 'Feature'} (${detectedImdbId})`,
+        year: null,
+        genres: [asType === 'tv' ? 'TV Series' : 'Direct Stream'],
+        cast: '',
+        isLiveResult: true,
+      },
+      1,
+      1
+    );
+  };
+
+  return (
+    <div className="mx-auto max-w-[1440px] px-4 sm:px-8 py-10 pb-20">
+      <header className="max-w-3xl">
+        <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-white">
+          Search Movies, TV &amp; Anime
+        </h1>
+        <p className="mt-2 text-sm sm:text-[15px] text-zinc-400">
+          Search across live web catalogs, AniList anime, TV series, languages, regions, or paste an IMDb ID.
+        </p>
+
+        {/* Search Input */}
+        <div className="relative mt-6">
+          <SearchIcon className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-400" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search movies, TV shows, anime (Attack on Titan, Solo Leveling), or IMDb ID..."
+            aria-label="Search movies, TV shows, and anime"
+            autoFocus
+            className="w-full rounded-xl border border-zinc-800 bg-[#111114] pl-12 pr-12 py-3.5 text-sm sm:text-base text-white placeholder:text-zinc-500 focus:border-[#E11D48] focus:outline-none"
+          />
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              aria-label="Clear search"
+              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-white transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      </header>
+
+      {/* Direct IMDb ID Match Banner */}
+      {detectedImdbId && (
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-zinc-800 bg-[#111114] px-5 py-4">
+          <div>
+            <p className="text-sm font-semibold text-white">
+              Direct IMDb ID detected: <span className="font-mono text-zinc-300">{detectedImdbId}</span>
+            </p>
+            <p className="mt-0.5 text-xs text-zinc-400">
+              Launch playback as a Movie or a TV Series (Season 1, Episode 1).
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleDirectImdbLaunch('movie')}
+              className="inline-flex items-center gap-2 rounded-lg bg-[#E11D48] px-4 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-[#BE123C] transition-colors whitespace-nowrap"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" />
+              Watch as Movie
+            </button>
+            <button
+              type="button"
+              onClick={() => handleDirectImdbLaunch('tv')}
+              className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-[#070709] px-4 py-2 text-xs sm:text-sm font-semibold text-zinc-100 hover:border-zinc-500 transition-colors whitespace-nowrap"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" />
+              Watch as TV Show
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Initial State: Quick Searches & Popular Catalog */}
+      {query.trim().length === 0 ? (
+        <div className="mt-8 space-y-10">
+          <div>
+            <h2 className="text-xs font-medium text-zinc-400 mb-3">Popular searches</h2>
+            <div className="flex flex-wrap gap-2">
+              {SUGGESTED_QUERIES.map((term) => (
+                <button
+                  key={term}
+                  type="button"
+                  onClick={() => setQuery(term)}
+                  className="rounded-lg border border-zinc-800 bg-[#111114] px-3.5 py-2 text-xs font-medium text-zinc-300 hover:border-zinc-700 hover:text-white transition-colors"
+                >
+                  {term}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <section aria-labelledby="quick-anime-heading">
+            <h2 id="quick-anime-heading" className="font-display text-xl font-semibold text-white mb-5">
+              Popular Anime
+            </h2>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-x-5 gap-y-8">
+              {CURATED_ANIME.slice(0, 5).map((anime) => (
+                <MoviePoster
+                  key={anime.imdbId}
+                  movie={anime}
+                  onPlay={onPlayMovie}
+                  isSaved={isSaved(anime.imdbId)}
+                  onToggleSave={onToggleSave}
+                />
+              ))}
+            </div>
+          </section>
+
+          <section aria-labelledby="quick-tv-heading">
+            <h2 id="quick-tv-heading" className="font-display text-xl font-semibold text-white mb-5">
+              Popular TV Shows
+            </h2>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-x-5 gap-y-8">
+              {CURATED_TV_SHOWS.slice(0, 5).map((show) => (
+                <MoviePoster
+                  key={show.imdbId}
+                  movie={show}
+                  onPlay={onPlayMovie}
+                  isSaved={isSaved(show.imdbId)}
+                  onToggleSave={onToggleSave}
+                />
+              ))}
+            </div>
+          </section>
+
+          <section aria-labelledby="quick-pick-heading">
+            <h2 id="quick-pick-heading" className="font-display text-xl font-semibold text-white mb-5">
+              Top Rated Movies
+            </h2>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-x-5 gap-y-8">
+              {CURATED_MOVIES.slice(0, 10).map((movie) => (
+                <MoviePoster
+                  key={movie.imdbId}
+                  movie={movie}
+                  onPlay={onPlayMovie}
+                  isSaved={isSaved(movie.imdbId)}
+                  onToggleSave={onToggleSave}
+                />
+              ))}
+            </div>
+          </section>
+        </div>
+      ) : (
+        <div className="mt-8">
+          <div className="flex flex-wrap items-center justify-between gap-4 mb-5">
+            <div className="flex items-center gap-4">
+              <h2 className="font-display text-lg font-semibold text-white">
+                {isSearching ? 'Searching web catalogs...' : `Results for "${query.trim()}"`}
+              </h2>
+              {!isSearching && (
+                <span className="text-xs text-zinc-400 tabular-nums">
+                  {combinedResults.length} {combinedResults.length === 1 ? 'result' : 'results'}
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1 p-1 rounded-lg bg-[#111114] border border-zinc-800/80">
+              {(
+                [
+                  { id: 'all', label: 'All' },
+                  { id: 'movie', label: 'Movies' },
+                  { id: 'tv', label: 'TV Shows' },
+                  { id: 'anime', label: 'Anime' },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setTypeFilter(tab.id)}
+                  className={`rounded-md px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+                    typeFilter === tab.id
+                      ? 'bg-[#E11D48] text-white'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {isSearching && combinedResults.length === 0 ? (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-5">
+              {Array.from({ length: 5 }).map((_, idx) => (
+                <div key={idx} className="space-y-2.5 animate-pulse">
+                  <div className="aspect-[3/4] w-full rounded-xl bg-zinc-900 border border-zinc-800/60" />
+                  <div className="h-4 w-3/4 rounded bg-zinc-900" />
+                  <div className="h-3 w-1/2 rounded bg-zinc-900" />
+                </div>
+              ))}
+            </div>
+          ) : combinedResults.length > 0 ? (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-x-5 gap-y-8">
+              {combinedResults.map((movie) => (
+                <MoviePoster
+                  key={movie.imdbId}
+                  movie={movie}
+                  onPlay={onPlayMovie}
+                  isSaved={isSaved(movie.imdbId)}
+                  onToggleSave={onToggleSave}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-xl border border-zinc-800/80 bg-[#111114] px-6 py-14 text-center">
+              <h3 className="font-display text-lg font-semibold text-white">
+                {searchError ? 'Live search unavailable' : 'No matching movies, TV shows, or anime found'}
+              </h3>
+              <p className="mt-2 max-w-md mx-auto text-sm text-zinc-400">
+                Try another title, switch the type filter, or use Stream ID to play an IMDb or AniList ID directly.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};

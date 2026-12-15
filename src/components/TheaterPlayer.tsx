@@ -1,0 +1,836 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowLeft,
+  Bookmark,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  ExternalLink,
+  Maximize2,
+  Minimize2,
+  RotateCw,
+} from 'lucide-react';
+import { CURATED_ANIME, CURATED_MOVIES, CURATED_TV_SHOWS } from '../data/movies';
+import { EpisodeInfo, Movie } from '../types/movie';
+import { MoviePoster } from './MoviePoster';
+
+interface TheaterPlayerProps {
+  movie: Movie;
+  initialSeason?: number;
+  initialEpisode?: number;
+  onBack: () => void;
+  onPlayMovie: (movie: Movie) => void;
+  isSaved: (imdbId: string) => boolean;
+  onToggleSave: (movie: Movie) => void;
+}
+
+interface MovieStreamSource {
+  id: string;
+  label: string;
+  requiresTmdb?: boolean;
+  getUrl: (ids: { imdbId: string; tmdbId?: string }) => string | null;
+}
+
+interface TvStreamSource {
+  id: string;
+  label: string;
+  requiresTmdb?: boolean;
+  getUrl: (ids: { imdbId: string; tmdbId?: string }, season: number, episode: number) => string | null;
+}
+
+interface AnimeStreamSource {
+  id: string;
+  label: string;
+  getUrl: (anilistId: string, episode: number) => string;
+}
+
+const MOVIE_STREAM_SOURCES: MovieStreamSource[] = [
+  {
+    id: '2embed',
+    label: 'Server 1 · 2Embed',
+    getUrl: ({ imdbId }) => `https://www.2embed.cc/embed/${encodeURIComponent(imdbId)}`,
+  },
+  {
+    id: 'vidsrc-mov',
+    label: 'Server 2 · VidSrc.mov',
+    getUrl: ({ imdbId }) => `https://vidsrc.mov/embed/movie/${encodeURIComponent(imdbId)}`,
+  },
+  {
+    id: 'vidsrc-buzz',
+    label: 'Server 3 · VidSrc.buzz',
+    getUrl: ({ imdbId }) => `https://vidsrc.buzz/embed/movie/${encodeURIComponent(imdbId)}`,
+  },
+  {
+    id: '111movies',
+    label: 'Server 4 · 111Movies',
+    getUrl: ({ imdbId }) => `https://111movies.net/movie/${encodeURIComponent(imdbId)}`,
+  },
+  {
+    id: 'vidrift-movie',
+    label: 'Server 5 · Vidrift',
+    requiresTmdb: true,
+    getUrl: ({ tmdbId }) =>
+      tmdbId ? `https://embed.vidrift.net/embed/movie/${encodeURIComponent(tmdbId)}` : null,
+  },
+];
+
+const TV_STREAM_SOURCES: TvStreamSource[] = [
+  {
+    id: '111movies-tv',
+    label: 'Server 1 · 111Movies',
+    getUrl: ({ imdbId }, s, e) => `https://111movies.net/tv/${encodeURIComponent(imdbId)}/${s}/${e}`,
+  },
+  {
+    id: 'vidsrc-mov-tv',
+    label: 'Server 2 · VidSrc.mov',
+    getUrl: ({ imdbId }, s, e) => `https://vidsrc.mov/embed/tv/${encodeURIComponent(imdbId)}/${s}/${e}`,
+  },
+  {
+    id: 'vidsrc-buzz-tv',
+    label: 'Server 3 · VidSrc.buzz',
+    getUrl: ({ imdbId }, s, e) => `https://vidsrc.buzz/embed/tv/${encodeURIComponent(imdbId)}/${s}/${e}`,
+  },
+  {
+    id: '2embed-tv',
+    label: 'Server 4 · 2Embed',
+    getUrl: ({ imdbId }, s, e) => `https://www.2embed.cc/embedtv/${encodeURIComponent(imdbId)}&s=${s}&e=${e}`,
+  },
+  {
+    id: 'vidrift-tv',
+    label: 'Server 5 · Vidrift',
+    requiresTmdb: true,
+    getUrl: ({ tmdbId }, s, e) =>
+      tmdbId ? `https://embed.vidrift.net/embed/tv/${encodeURIComponent(tmdbId)}/${s}/${e}` : null,
+  },
+];
+
+const ANIME_STREAM_SOURCES: AnimeStreamSource[] = [
+  {
+    id: 'vidrift-anime',
+    label: 'Server 1 · Vidrift',
+    getUrl: (anilistId, episode) =>
+      `https://embed.vidrift.net/embed/anilist/${encodeURIComponent(anilistId)}/${episode}`,
+  },
+];
+
+export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
+  movie,
+  initialSeason = 1,
+  initialEpisode = 1,
+  onBack,
+  onPlayMovie,
+  isSaved,
+  onToggleSave,
+}) => {
+  const [theaterWide, setTheaterWide] = useState(false);
+  const [frameKey, setFrameKey] = useState(0);
+  const [copied, setCopied] = useState(false);
+  const [isNestedPreview, setIsNestedPreview] = useState(false);
+  const [enrichedMovie, setEnrichedMovie] = useState<Movie>(movie);
+  const [resolvingDetails, setResolvingDetails] = useState(false);
+  const [manualTmdbInput, setManualTmdbInput] = useState('');
+
+  const isAnime = enrichedMovie.mediaType === 'anime';
+  const isTv = enrichedMovie.mediaType === 'tv';
+
+  const [movieSourceId, setMovieSourceId] = useState<string>(MOVIE_STREAM_SOURCES[0].id);
+  const [tvSourceId, setTvSourceId] = useState<string>(TV_STREAM_SOURCES[0].id);
+  const [animeSourceId, setAnimeSourceId] = useState<string>(ANIME_STREAM_SOURCES[0].id);
+  const [season, setSeason] = useState<number>(initialSeason);
+  const [episode, setEpisode] = useState<number>(initialEpisode);
+
+  useEffect(() => {
+    setEnrichedMovie(movie);
+    setSeason(initialSeason);
+    setEpisode(initialEpisode);
+    setManualTmdbInput('');
+
+    const isItemAnime = movie.mediaType === 'anime';
+
+    if (isItemAnime) {
+      const alId = movie.anilistId || movie.imdbId.replace(/^al-/i, '');
+      const needsAnime = !movie.synopsis || !movie.episodes?.length || !movie.totalEpisodes;
+      if (!needsAnime || !/^\d+$/.test(alId)) return;
+
+      const controller = new AbortController();
+      setResolvingDetails(true);
+      fetch(`/api/anime/${encodeURIComponent(alId)}`, { signal: controller.signal })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: { anime?: Partial<Movie> | null } | null) => {
+          if (!data?.anime) return;
+          const remote = data.anime;
+          setEnrichedMovie((prev) => ({
+            ...prev,
+            anilistId: prev.anilistId || remote.anilistId || alId,
+            title: remote.title || prev.title,
+            year: remote.year ?? prev.year,
+            runtime: prev.runtime || remote.runtime,
+            genres: remote.genres && remote.genres.length > 0 ? remote.genres : prev.genres,
+            director: prev.director || remote.director,
+            cast: prev.cast || remote.cast || '',
+            synopsis: prev.synopsis || remote.synopsis,
+            rating: prev.rating ?? remote.rating,
+            posterUrl: prev.posterUrl || remote.posterUrl,
+            backdropUrl: prev.backdropUrl || remote.backdropUrl,
+            totalEpisodes: prev.totalEpisodes ?? remote.totalEpisodes,
+            episodes: prev.episodes?.length ? prev.episodes : remote.episodes,
+          }));
+        })
+        .catch(() => {
+          // Keep existing anime metadata
+        })
+        .finally(() => setResolvingDetails(false));
+
+      return () => controller.abort();
+    }
+
+    const needsDetails =
+      !movie.tmdbId ||
+      !movie.synopsis ||
+      !movie.director ||
+      !movie.languages?.length ||
+      !movie.regions?.length ||
+      (movie.mediaType === 'tv' && !movie.episodes?.length);
+
+    if (!needsDetails || !/^tt\d+$/i.test(movie.imdbId)) return;
+
+    const controller = new AbortController();
+    setResolvingDetails(true);
+    const typeQuery = movie.mediaType ? `?type=${movie.mediaType}` : '';
+    fetch(`/api/imdb/${encodeURIComponent(movie.imdbId)}${typeQuery}`, {
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { movie?: Partial<Movie> | null } | null) => {
+        if (!data?.movie) return;
+        const remote = data.movie;
+        setEnrichedMovie((prev) => ({
+          ...prev,
+          tmdbId: prev.tmdbId || remote.tmdbId,
+          mediaType: prev.mediaType || remote.mediaType,
+          title: remote.title || prev.title,
+          year: remote.year ?? prev.year,
+          runtime: prev.runtime || remote.runtime,
+          genres:
+            prev.genres.length > 1 ||
+            (prev.genres[0] && prev.genres[0] !== 'Movie' && prev.genres[0] !== 'TV Series')
+              ? prev.genres
+              : remote.genres && remote.genres.length > 0
+                ? remote.genres
+                : prev.genres,
+          director: prev.director || remote.director,
+          cast: prev.cast || remote.cast || '',
+          synopsis: prev.synopsis || remote.synopsis,
+          rating: prev.rating ?? remote.rating,
+          posterUrl: prev.posterUrl || remote.posterUrl,
+          languages: prev.languages?.length ? prev.languages : remote.languages,
+          regions: prev.regions?.length ? prev.regions : remote.regions,
+          awards: prev.awards || remote.awards,
+          episodes: prev.episodes?.length ? prev.episodes : remote.episodes,
+        }));
+      })
+      .catch(() => {
+        // Keep existing metadata on network failure
+      })
+      .finally(() => setResolvingDetails(false));
+
+    return () => controller.abort();
+  }, [movie, initialSeason, initialEpisode]);
+
+  useEffect(() => {
+    try {
+      setIsNestedPreview(window.self !== window.top);
+    } catch {
+      setIsNestedPreview(true);
+    }
+  }, []);
+
+  const seasonsList = useMemo(() => {
+    const eps = enrichedMovie.episodes || [];
+    if (eps.length === 0) return [1];
+    return Array.from(new Set(eps.map((e) => e.season))).sort((a, b) => a - b);
+  }, [enrichedMovie.episodes]);
+
+  const seasonEpisodes = useMemo<EpisodeInfo[]>(() => {
+    if (isAnime) {
+      if (enrichedMovie.episodes && enrichedMovie.episodes.length > 0) {
+        return enrichedMovie.episodes;
+      }
+      const count = enrichedMovie.totalEpisodes || 0;
+      if (count > 0) {
+        return Array.from({ length: Math.min(count, 300) }, (_, idx) => ({
+          season: 1,
+          episode: idx + 1,
+          title: `Episode ${idx + 1}`,
+        }));
+      }
+      return [];
+    }
+    const eps = enrichedMovie.episodes || [];
+    return eps.filter((e) => e.season === season).sort((a, b) => a.episode - b.episode);
+  }, [enrichedMovie.episodes, enrichedMovie.totalEpisodes, season, isAnime]);
+
+  const currentEpisodeMeta = useMemo(() => {
+    return seasonEpisodes.find((e) => e.episode === episode) || null;
+  }, [seasonEpisodes, episode]);
+
+  const activeMovieSource =
+    MOVIE_STREAM_SOURCES.find((s) => s.id === movieSourceId) || MOVIE_STREAM_SOURCES[0];
+  const activeTvSource =
+    TV_STREAM_SOURCES.find((s) => s.id === tvSourceId) || TV_STREAM_SOURCES[0];
+  const activeAnimeSource =
+    ANIME_STREAM_SOURCES.find((s) => s.id === animeSourceId) || ANIME_STREAM_SOURCES[0];
+
+  const resolvedAnilistId =
+    enrichedMovie.anilistId || enrichedMovie.imdbId.replace(/^al-/i, '');
+
+  const embedUrl: string | null = isAnime
+    ? activeAnimeSource.getUrl(resolvedAnilistId, episode)
+    : isTv
+      ? activeTvSource.getUrl({ imdbId: enrichedMovie.imdbId, tmdbId: enrichedMovie.tmdbId }, season, episode)
+      : activeMovieSource.getUrl({ imdbId: enrichedMovie.imdbId, tmdbId: enrichedMovie.tmdbId });
+
+  const relatedItems = useMemo(() => {
+    const pool = isAnime ? CURATED_ANIME : isTv ? CURATED_TV_SHOWS : CURATED_MOVIES;
+    const targetGenres = new Set(enrichedMovie.genres.map((g) => g.toLowerCase()));
+    return pool
+      .filter((m) => m.imdbId !== enrichedMovie.imdbId)
+      .sort((a, b) => {
+        const aMatches = a.genres.filter((g) => targetGenres.has(g.toLowerCase())).length;
+        const bMatches = b.genres.filter((g) => targetGenres.has(g.toLowerCase())).length;
+        return bMatches - aMatches || (b.rating || 0) - (a.rating || 0);
+      })
+      .slice(0, 5);
+  }, [enrichedMovie, isTv, isAnime]);
+
+  const primaryIdToCopy = isAnime ? resolvedAnilistId : enrichedMovie.imdbId;
+
+  const handleCopyId = async () => {
+    try {
+      await navigator.clipboard.writeText(primaryIdToCopy);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Clipboard may be unavailable in restricted contexts
+    }
+  };
+
+  const handleStepEpisode = (delta: number) => {
+    if (isAnime) {
+      const maxEp = enrichedMovie.totalEpisodes || Number.MAX_SAFE_INTEGER;
+      setEpisode((prev) => Math.min(maxEp, Math.max(1, prev + delta)));
+      return;
+    }
+    const eps = enrichedMovie.episodes || [];
+    if (eps.length > 0) {
+      const idx = eps.findIndex((e) => e.season === season && e.episode === episode);
+      if (idx !== -1) {
+        const nextEp = eps[idx + delta];
+        if (nextEp) {
+          setSeason(nextEp.season);
+          setEpisode(nextEp.episode);
+          return;
+        }
+      }
+    }
+    setEpisode((prev) => Math.max(1, prev + delta));
+  };
+
+  const handleApplyManualTmdb = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = manualTmdbInput.trim().replace(/\D+/g, '');
+    if (!cleaned) return;
+    setEnrichedMovie((prev) => ({ ...prev, tmdbId: cleaned }));
+    setFrameKey((k) => k + 1);
+  };
+
+  const saved = isSaved(enrichedMovie.imdbId);
+  const sourcesList = isAnime
+    ? ANIME_STREAM_SOURCES
+    : isTv
+      ? TV_STREAM_SOURCES
+      : MOVIE_STREAM_SOURCES;
+  const activeSourceId = isAnime
+    ? activeAnimeSource.id
+    : isTv
+      ? activeTvSource.id
+      : activeMovieSource.id;
+
+  return (
+    <div className="min-h-[calc(100vh-65px)] bg-[#070709] pb-16">
+      {/* Top Action Strip */}
+      <div className="mx-auto max-w-[1440px] px-4 sm:px-8 pt-6 pb-4 flex flex-wrap items-center justify-between gap-4">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-2 text-sm font-medium text-zinc-400 hover:text-white transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48] rounded-sm"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          Back to catalog
+        </button>
+
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setFrameKey((k) => k + 1)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-[#111114] px-3.5 py-2 text-xs font-medium text-zinc-200 hover:border-zinc-700 hover:text-white transition-colors whitespace-nowrap shrink-0"
+          >
+            <RotateCw className="w-3.5 h-3.5" />
+            Reload player
+          </button>
+
+          {embedUrl && (
+            <a
+              href={embedUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-[#111114] px-3.5 py-2 text-xs font-medium text-zinc-200 hover:border-zinc-700 hover:text-white transition-colors whitespace-nowrap shrink-0"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              Open stream directly
+            </a>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setTheaterWide((v) => !v)}
+            className="hidden lg:inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-[#111114] px-3.5 py-2 text-xs font-medium text-zinc-200 hover:border-zinc-700 hover:text-white transition-colors whitespace-nowrap shrink-0"
+          >
+            {theaterWide ? (
+              <>
+                <Minimize2 className="w-3.5 h-3.5" />
+                Standard width
+              </>
+            ) : (
+              <>
+                <Maximize2 className="w-3.5 h-3.5" />
+                Theater width
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onToggleSave(enrichedMovie)}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              saved
+                ? 'border-[#E11D48] bg-[#E11D48] text-white'
+                : 'border-zinc-800 bg-[#111114] text-zinc-200 hover:border-zinc-700 hover:text-white'
+            }`}
+          >
+            <Bookmark className={`w-3.5 h-3.5 ${saved ? 'fill-current' : ''}`} />
+            {saved ? 'In Watchlist' : 'Save to Watchlist'}
+          </button>
+        </div>
+      </div>
+
+      {/* Main Iframe Cinema Stage */}
+      <section
+        aria-label="Stream player"
+        className={`mx-auto px-4 sm:px-8 transition-all duration-200 ${
+          theaterWide ? 'max-w-[1440px]' : 'max-w-[1160px]'
+        }`}
+      >
+        <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-zinc-800 bg-black shadow-2xl">
+          {embedUrl ? (
+            <iframe
+              key={`${enrichedMovie.imdbId}-${
+                isAnime
+                  ? `al-e${episode}-${animeSourceId}`
+                  : isTv
+                    ? `s${season}e${episode}-${tvSourceId}`
+                    : movieSourceId
+              }-${frameKey}`}
+              src={embedUrl}
+              width="100%"
+              height="100%"
+              frameBorder="0"
+              allowFullScreen
+              title={`Stream ${enrichedMovie.title}`}
+              className="h-full w-full border-0"
+            />
+          ) : (
+            <div className="flex h-full w-full flex-col items-center justify-center p-6 text-center bg-[#0b0b0e]">
+              <h2 className="font-display text-lg sm:text-xl font-semibold text-white">
+                {resolvingDetails
+                  ? 'Resolving TMDB ID for Vidrift...'
+                  : 'TMDB ID required for Vidrift'}
+              </h2>
+              <p className="mt-2 max-w-md text-xs sm:text-sm text-zinc-400">
+                {resolvingDetails
+                  ? 'Looking up the matching TMDB identifier from web metadata.'
+                  : 'This title did not include a TMDB ID automatically. Switch to another server or enter the TMDB ID below.'}
+              </p>
+              {!resolvingDetails && (
+                <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      isTv
+                        ? setTvSourceId(TV_STREAM_SOURCES[0].id)
+                        : setMovieSourceId(MOVIE_STREAM_SOURCES[0].id)
+                    }
+                    className="rounded-lg bg-[#E11D48] px-4 py-2 text-xs font-semibold text-white hover:bg-[#BE123C] transition-colors"
+                  >
+                    Switch to Server 1
+                  </button>
+                  <form onSubmit={handleApplyManualTmdb} className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={manualTmdbInput}
+                      onChange={(e) => setManualTmdbInput(e.target.value)}
+                      placeholder="Enter TMDB ID (e.g. 27205)"
+                      className="rounded-lg border border-zinc-800 bg-[#111114] px-3 py-2 text-xs text-white placeholder:text-zinc-500 focus:border-[#E11D48] focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-200 hover:text-white transition-colors"
+                    >
+                      Load
+                    </button>
+                  </form>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {isNestedPreview && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-[#111114] px-4 py-3 text-xs text-zinc-300">
+            <span>
+              This preview pane runs inside a sandboxed host frame that external video embeds inherit. Open the app in its own browser tab to run the player unsandboxed.
+            </span>
+            <a
+              href={typeof window !== 'undefined' ? window.location.href : '/'}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-md bg-zinc-100 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-white transition-colors whitespace-nowrap shrink-0"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              Open app in new tab
+            </a>
+          </div>
+        )}
+
+        {/* Source Switcher Strip */}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <span className="text-xs text-zinc-400">
+            Active embed:{' '}
+            <span className="font-mono text-zinc-300">
+              {embedUrl || (resolvingDetails ? 'Resolving TMDB ID...' : 'Waiting for TMDB ID')}
+            </span>
+          </span>
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex items-center gap-1 p-1 rounded-lg bg-[#111114] border border-zinc-800/80 overflow-x-auto max-w-full">
+              {sourcesList.map((source) => {
+                const active = source.id === activeSourceId;
+                return (
+                  <button
+                    key={source.id}
+                    type="button"
+                    onClick={() =>
+                      isAnime
+                        ? setAnimeSourceId(source.id)
+                        : isTv
+                          ? setTvSourceId(source.id)
+                          : setMovieSourceId(source.id)
+                    }
+                    className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
+                      active ? 'bg-[#E11D48] text-white' : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    {source.label}
+                  </button>
+                );
+              })}
+            </div>
+            {sourcesList.length > 1 && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (isTv) {
+                    const idx = TV_STREAM_SOURCES.findIndex((s) => s.id === activeTvSource.id);
+                    setTvSourceId(TV_STREAM_SOURCES[(idx + 1) % TV_STREAM_SOURCES.length].id);
+                  } else {
+                    const idx = MOVIE_STREAM_SOURCES.findIndex((s) => s.id === activeMovieSource.id);
+                    setMovieSourceId(
+                      MOVIE_STREAM_SOURCES[(idx + 1) % MOVIE_STREAM_SOURCES.length].id
+                    );
+                  }
+                }}
+                className="rounded-lg border border-zinc-800 bg-[#111114] px-3 py-2 text-xs font-medium text-zinc-200 hover:border-zinc-700 hover:text-white transition-colors whitespace-nowrap shrink-0"
+              >
+                Next server
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* TV Season & Episode Navigator OR Anime Episode Navigator */}
+        {(isTv || isAnime) && (
+          <div className="mt-8 rounded-xl border border-zinc-800/80 bg-[#111114] p-5 sm:p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="font-display text-lg font-semibold text-white">
+                  {isAnime
+                    ? `Episode ${episode}${enrichedMovie.totalEpisodes ? ` of ${enrichedMovie.totalEpisodes}` : ''}`
+                    : `Season ${season} · Episode ${episode}${currentEpisodeMeta ? ` — ${currentEpisodeMeta.title}` : ''}`}
+                </h2>
+                {!isAnime && currentEpisodeMeta?.overview && (
+                  <p className="mt-1 text-xs sm:text-sm text-zinc-400 max-w-2xl">
+                    {currentEpisodeMeta.overview}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleStepEpisode(-1)}
+                  disabled={(isAnime || season <= 1) && episode <= 1}
+                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-[#070709] px-3 py-2 text-xs font-medium text-zinc-200 hover:border-zinc-700 disabled:opacity-40 transition-colors whitespace-nowrap"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  Prev Ep
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleStepEpisode(1)}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#E11D48] px-3 py-2 text-xs font-semibold text-white hover:bg-[#BE123C] transition-colors whitespace-nowrap"
+                >
+                  Next Ep
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Season Tabs (TV) + Manual Episode Jump */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800/70 pt-4">
+              {isTv ? (
+                <div className="flex items-center gap-1.5 overflow-x-auto max-w-full pb-1">
+                  {seasonsList.map((sNum) => (
+                    <button
+                      key={sNum}
+                      type="button"
+                      onClick={() => {
+                        setSeason(sNum);
+                        const firstInSeason = (enrichedMovie.episodes || []).find(
+                          (e) => e.season === sNum
+                        );
+                        setEpisode(firstInSeason ? firstInSeason.episode : 1);
+                      }}
+                      className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 tabular-nums ${
+                        season === sNum
+                          ? 'bg-zinc-100 text-zinc-950'
+                          : 'bg-[#070709] text-zinc-400 border border-zinc-800 hover:text-white'
+                      }`}
+                    >
+                      Season {sNum}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <span className="text-xs text-zinc-400">
+                  Select an episode below or jump directly by episode number.
+                </span>
+              )}
+
+              <div className="flex items-center gap-2 text-xs text-zinc-400">
+                {isTv && (
+                  <label className="flex items-center gap-1.5">
+                    <span>S</span>
+                    <input
+                      type="number"
+                      min={1}
+                      value={season}
+                      onChange={(e) => setSeason(Math.max(1, Number(e.target.value) || 1))}
+                      className="w-14 rounded-md border border-zinc-800 bg-[#070709] px-2 py-1 text-xs text-white tabular-nums focus:border-[#E11D48] focus:outline-none"
+                    />
+                  </label>
+                )}
+                <label className="flex items-center gap-1.5">
+                  <span>{isAnime ? 'Episode' : 'E'}</span>
+                  <input
+                    type="number"
+                    min={1}
+                    value={episode}
+                    onChange={(e) => setEpisode(Math.max(1, Number(e.target.value) || 1))}
+                    className="w-16 rounded-md border border-zinc-800 bg-[#070709] px-2 py-1 text-xs text-white tabular-nums focus:border-[#E11D48] focus:outline-none"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Episodes Grid */}
+            {seasonEpisodes.length > 0 && (
+              <div
+                className={
+                  isAnime
+                    ? 'grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-2 max-h-[260px] overflow-y-auto pr-1'
+                    : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-[320px] overflow-y-auto pr-1'
+                }
+              >
+                {seasonEpisodes.map((ep) => {
+                  const isCurrent = isAnime
+                    ? ep.episode === episode
+                    : ep.season === season && ep.episode === episode;
+                  return isAnime ? (
+                    <button
+                      key={`anime-ep-${ep.episode}`}
+                      type="button"
+                      onClick={() => setEpisode(ep.episode)}
+                      className={`rounded-lg border px-2.5 py-2 text-xs font-mono tabular-nums transition-colors ${
+                        isCurrent
+                          ? 'border-[#E11D48] bg-[#E11D48] text-white font-semibold'
+                          : 'border-zinc-800/80 bg-[#070709] text-zinc-300 hover:border-zinc-700 hover:text-white'
+                      }`}
+                    >
+                      Ep {ep.episode}
+                    </button>
+                  ) : (
+                    <button
+                      key={`${ep.season}-${ep.episode}`}
+                      type="button"
+                      onClick={() => setEpisode(ep.episode)}
+                      className={`text-left rounded-lg border px-3.5 py-2.5 transition-colors ${
+                        isCurrent
+                          ? 'border-[#E11D48] bg-[#E11D48]/15 text-white'
+                          : 'border-zinc-800/80 bg-[#070709] text-zinc-300 hover:border-zinc-700 hover:text-white'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
+                          E{String(ep.episode).padStart(2, '0')}
+                        </span>
+                        {isCurrent && (
+                          <span className="text-[11px] font-medium text-[#FB7185]">Playing</span>
+                        )}
+                      </div>
+                      <p className="mt-0.5 text-xs font-medium truncate">{ep.title}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Film / Series / Anime Dossier */}
+        <div className="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 border-b border-zinc-800/80 pb-10">
+          <div className="lg:col-span-8 space-y-4">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400 tabular-nums">
+              {isAnime && <span>Anime</span>}
+              {isTv && <span>TV Series</span>}
+              {(isAnime || isTv) && enrichedMovie.year && <span aria-hidden="true">·</span>}
+              {enrichedMovie.year && <span>{enrichedMovie.year}</span>}
+              {enrichedMovie.runtime && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>{enrichedMovie.runtime}</span>
+                </>
+              )}
+              {enrichedMovie.genres.length > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>{enrichedMovie.genres.join(', ')}</span>
+                </>
+              )}
+              {enrichedMovie.rating && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    {enrichedMovie.rating.toFixed(1)} {isAnime ? 'AniList' : 'IMDb'}
+                  </span>
+                </>
+              )}
+            </div>
+
+            <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-white text-balance">
+              {enrichedMovie.title}
+            </h1>
+
+            {enrichedMovie.synopsis && (
+              <p className="max-w-2xl text-[15px] leading-relaxed text-zinc-300">
+                {enrichedMovie.synopsis}
+              </p>
+            )}
+          </div>
+
+          <dl className="lg:col-span-4 space-y-3 border-t lg:border-t-0 lg:border-l border-zinc-800/80 pt-5 lg:pt-0 lg:pl-8 text-sm">
+            {enrichedMovie.director && (
+              <div className="flex justify-between gap-4 border-b border-zinc-800/60 pb-2.5">
+                <dt className="text-zinc-500 shrink-0">
+                  {isAnime ? 'Studio' : isTv ? 'Creator' : 'Director'}
+                </dt>
+                <dd className="text-zinc-200 text-right">{enrichedMovie.director}</dd>
+              </div>
+            )}
+            {enrichedMovie.cast && (
+              <div className="flex justify-between gap-4 border-b border-zinc-800/60 pb-2.5">
+                <dt className="text-zinc-500 shrink-0">{isAnime ? 'Romaji / Format' : 'Cast'}</dt>
+                <dd className="text-zinc-200 text-right">{enrichedMovie.cast}</dd>
+              </div>
+            )}
+            {enrichedMovie.languages && enrichedMovie.languages.length > 0 && (
+              <div className="flex justify-between gap-4 border-b border-zinc-800/60 pb-2.5">
+                <dt className="text-zinc-500 shrink-0">Languages</dt>
+                <dd className="text-zinc-200 text-right">{enrichedMovie.languages.join(', ')}</dd>
+              </div>
+            )}
+            {enrichedMovie.regions && enrichedMovie.regions.length > 0 && (
+              <div className="flex justify-between gap-4 border-b border-zinc-800/60 pb-2.5">
+                <dt className="text-zinc-500 shrink-0">Region</dt>
+                <dd className="text-zinc-200 text-right">{enrichedMovie.regions.join(', ')}</dd>
+              </div>
+            )}
+            {enrichedMovie.awards && (
+              <div className="flex justify-between gap-4 border-b border-zinc-800/60 pb-2.5">
+                <dt className="text-zinc-500 shrink-0">Recognition</dt>
+                <dd className="text-zinc-200 text-right">{enrichedMovie.awards}</dd>
+              </div>
+            )}
+            {!isAnime && enrichedMovie.tmdbId && (
+              <div className="flex justify-between gap-4 border-b border-zinc-800/60 pb-2.5">
+                <dt className="text-zinc-500 shrink-0">TMDB ID</dt>
+                <dd className="font-mono text-xs text-zinc-200">{enrichedMovie.tmdbId}</dd>
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-4">
+              <dt className="text-zinc-500 shrink-0">{isAnime ? 'AniList ID' : 'IMDb ID'}</dt>
+              <dd className="flex items-center gap-2">
+                <span className="font-mono text-xs text-zinc-200">{primaryIdToCopy}</span>
+                <button
+                  type="button"
+                  onClick={handleCopyId}
+                  aria-label={isAnime ? 'Copy AniList ID' : 'Copy IMDb ID'}
+                  className="inline-flex items-center justify-center rounded-md border border-zinc-800 p-1.5 text-zinc-400 hover:text-white hover:border-zinc-700 transition-colors"
+                >
+                  {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                </button>
+              </dd>
+            </div>
+          </dl>
+        </div>
+
+        {/* Related */}
+        <div className="mt-10">
+          <h2 className="font-display text-xl font-semibold tracking-tight text-white mb-5">
+            Recommended Next
+          </h2>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-5">
+            {relatedItems.map((rel) => (
+              <MoviePoster
+                key={rel.imdbId}
+                movie={rel}
+                onPlay={onPlayMovie}
+                isSaved={isSaved(rel.imdbId)}
+                onToggleSave={onToggleSave}
+              />
+            ))}
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+};
