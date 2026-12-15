@@ -9,8 +9,8 @@ import { AnimePage } from './pages/AnimePage';
 import { SearchPage } from './pages/SearchPage';
 import { WatchlistPage } from './pages/WatchlistPage';
 
-const WATCHLIST_STORAGE_KEY = 'kinoframe_watchlist_v1';
-const HISTORY_STORAGE_KEY = 'kinoframe_history_v1';
+const WATCHLIST_STORAGE_KEY = 'openmovies_watchlist_v1';
+const HISTORY_STORAGE_KEY = 'openmovies_history_v1';
 
 function readStoredMovies(key: string): Movie[] {
   try {
@@ -186,7 +186,7 @@ export default function App() {
 
       <footer className="border-t border-zinc-800/80 bg-[#070709]">
         <div className="mx-auto max-w-[1440px] px-4 sm:px-8 py-6 flex flex-wrap items-center justify-between gap-4 text-xs text-zinc-500">
-          <span>Kinoframe · Cinema Catalog &amp; External Stream Player</span>
+          <span>openmovies · Cinema Catalog &amp; External Stream Player</span>
           <div className="flex items-center gap-5">
             <button
               type="button"
