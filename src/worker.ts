@@ -12,13 +12,20 @@ interface Env {
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    // Expose Cloudflare secrets and variables to process.env so api/_imdb.ts and api/_anime.ts can read OMDB_API_KEY
+    if (typeof env.OMDB_API_KEY === "string") {
+      (globalThis as Record<string, unknown>).__OPENMOVIES_OMDB_KEY__ = env.OMDB_API_KEY;
+    }
+
     if (typeof process !== "undefined" && process.env) {
       for (const [key, value] of Object.entries(env)) {
         if (typeof value === "string") {
           process.env[key] = value;
         }
       }
+    }
+
+    if (env.ASSETS && !new URL(request.url).pathname.startsWith("/api/")) {
+      return env.ASSETS.fetch(request);
     }
 
     return app.fetch(request, env, ctx);

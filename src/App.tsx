@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AppPage, Movie } from './types/movie';
 import { Navbar } from './components/Navbar';
+import { LogoMark } from './components/Logo';
 import { TheaterPlayer } from './components/TheaterPlayer';
 import { DirectStreamModal } from './components/DirectStreamModal';
 import { HomePage } from './pages/HomePage';
@@ -186,7 +187,10 @@ export default function App() {
 
       <footer className="border-t border-zinc-800/80 bg-[#070709]">
         <div className="mx-auto max-w-[1440px] px-4 sm:px-8 py-6 flex flex-wrap items-center justify-between gap-4 text-xs text-zinc-500">
-          <span>openmovies · Cinema Catalog &amp; External Stream Player</span>
+          <div className="inline-flex items-center gap-2 text-zinc-400">
+            <LogoMark className="w-5 h-5 shrink-0" />
+            <span>Open Movies · Movies, TV Shows &amp; Anime</span>
+          </div>
           <div className="flex items-center gap-5">
             <button
               type="button"

@@ -146,7 +146,10 @@ const COUNTRY_LANGUAGE_MAP: Record<string, string[]> = {
 };
 
 function getOmdbApiKey(): string | null {
-  const key = process.env.OMDB_API_KEY?.trim();
+  const globalKey = (globalThis as Record<string, unknown>).__OPENMOVIES_OMDB_KEY__;
+  const processKey =
+    typeof process !== 'undefined' && process.env ? process.env.OMDB_API_KEY : undefined;
+  const key = (typeof globalKey === 'string' ? globalKey : processKey || '').trim();
   if (!key || key === 'MY_OMDB_API_KEY') return null;
   return key;
 }
@@ -215,7 +218,7 @@ async function fetchJsonWithTimeout<T>(url: string, timeoutMs = 5500): Promise<T
     const res = await fetch(url, {
       signal: controller.signal,
       headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; Kinoframe/1.0)',
+        'User-Agent': 'Mozilla/5.0 (compatible; OpenMovies/1.0)',
         Accept: 'application/json',
       },
     });

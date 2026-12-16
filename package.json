@@ -4,8 +4,9 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "tsx server.ts",
+    "dev": "tsx dev-server.ts",
     "build": "vite build",
+    "lint": "tsc --noEmit",
     "deploy": "vite build && wrangler deploy"
   },
   "dependencies": {

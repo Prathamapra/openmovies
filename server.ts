@@ -1,5 +1,4 @@
 import { Hono } from 'hono';
-import { env } from 'cloudflare:workers';
 import { fetchAnimeById, fetchAnimeCatalog } from './api/_anime';
 import {
   fetchImdbSuggestions,
@@ -8,14 +7,13 @@ import {
   fetchRegionalCatalog,
 } from './api/_imdb';
 
-interface WorkerEnv {
+export interface WorkerEnv {
   DB?: D1Database;
   OMDB_API_KEY?: string;
   GEMINI_API_KEY?: string;
   APP_URL?: string;
 }
 
-const workerEnv = env as WorkerEnv;
 const app = new Hono<{ Bindings: WorkerEnv }>();
 
 async function withD1Cache<T>(
@@ -74,7 +72,7 @@ async function withD1Cache<T>(
 }
 
 app.get('/api/health', async (c) => {
-  const db = c.env?.DB || workerEnv.DB;
+  const db = c.env?.DB;
   let d1Connected = false;
   if (db) {
     try {
@@ -88,7 +86,7 @@ app.get('/api/health', async (c) => {
 });
 
 app.get('/api/trending', async (c) => {
-  const db = c.env?.DB || workerEnv.DB;
+  const db = c.env?.DB;
   const rawFeed = c.req.query('feed') || 'trending';
   const feed =
     rawFeed === 'top_rated' || rawFeed === 'new_releases' ? rawFeed : 'trending';
@@ -109,7 +107,7 @@ app.get('/api/trending', async (c) => {
 });
 
 app.get('/api/regional', async (c) => {
-  const db = c.env?.DB || workerEnv.DB;
+  const db = c.env?.DB;
   const language = c.req.query('language') || '';
   const region = c.req.query('region') || '';
   const mediaType = c.req.query('type') === 'tv' ? 'tv' : 'movie';
@@ -129,7 +127,7 @@ app.get('/api/regional', async (c) => {
 });
 
 app.get('/api/anime', async (c) => {
-  const db = c.env?.DB || workerEnv.DB;
+  const db = c.env?.DB;
   const rawFeed = c.req.query('feed') || 'trending';
   const feed =
     rawFeed === 'popular' || rawFeed === 'top_rated' || rawFeed === 'airing'
@@ -153,7 +151,7 @@ app.get('/api/anime', async (c) => {
 });
 
 app.get('/api/anime/:id', async (c) => {
-  const db = c.env?.DB || workerEnv.DB;
+  const db = c.env?.DB;
   const cleanId = (c.req.param('id') || '').trim().replace(/^al-/i, '');
   if (!/^\d{1,10}$/.test(cleanId)) {
     return c.json({ error: 'Invalid AniList ID format. Expected numeric ID.' }, 400);
@@ -174,7 +172,7 @@ app.get('/api/anime/:id', async (c) => {
 });
 
 app.get('/api/search', async (c) => {
-  const db = c.env?.DB || workerEnv.DB;
+  const db = c.env?.DB;
   const rawQuery = (c.req.query('q') || '').trim();
   if (!rawQuery || rawQuery.length < 2) {
     return c.json({ results: [] });
@@ -202,7 +200,7 @@ app.get('/api/search', async (c) => {
 });
 
 app.get('/api/imdb/:id', async (c) => {
-  const db = c.env?.DB || workerEnv.DB;
+  const db = c.env?.DB;
   const rawId = (c.req.param('id') || '').trim().toLowerCase();
   const typeParam = c.req.query('type');
   const typeHint = typeParam === 'tv' ? 'tv' : typeParam === 'movie' ? 'movie' : undefined;

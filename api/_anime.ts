@@ -116,7 +116,7 @@ async function queryAniList<T>(query: string, variables: Record<string, unknown>
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
-        'User-Agent': 'Mozilla/5.0 (compatible; Kinoframe/1.0)',
+        'User-Agent': 'Mozilla/5.0 (compatible; OpenMovies/1.0)',
       },
       body: JSON.stringify({ query, variables }),
     });
@@ -203,14 +203,16 @@ export async function fetchAnimeCatalog(opts: {
     }
   `;
 
-  const data = await queryAniList<{ Page?: { media?: AniListMedia[] } }>(gql, {
+  const variables: Record<string, unknown> = {
     page: 1,
     perPage,
     sort: sortBy,
-    genre: genre || null,
-    search: search || null,
-    status: statusFilter || null,
-  });
+  };
+  if (genre) variables.genre = genre;
+  if (search) variables.search = search;
+  if (statusFilter) variables.status = statusFilter;
+
+  const data = await queryAniList<{ Page?: { media?: AniListMedia[] } }>(gql, variables);
 
   const mediaList = Array.isArray(data?.Page?.media) ? data.Page.media : [];
   const items = mediaList.map((m) => mapAniListMedia(m, false));

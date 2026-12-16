@@ -1,5 +1,6 @@
 import React from 'react';
 import { AppPage } from '../types/movie';
+import { LogoMark } from './Logo';
 
 interface NavbarProps {
   activePage: AppPage;
@@ -23,13 +24,14 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <header className="sticky top-0 z-40 border-b border-zinc-800/80 bg-[#070709]/90 backdrop-blur-md">
       <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-8 px-4 sm:px-8 py-3.5">
-        {/* Zone 1: Single text element wordmark */}
+        {/* Zone 1: Brand mark and wordmark */}
         <button
           type="button"
           onClick={() => onNavigate('home')}
-          className="font-display text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48] rounded-sm"
+          className="inline-flex items-center gap-2.5 font-display text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48] rounded-sm"
         >
-          Kinoframe
+          <LogoMark className="w-7 h-7 shrink-0" />
+          <span>Open Movies</span>
         </button>
 
         {/* Zone 2: 4 concise single-line text navigation links */}
