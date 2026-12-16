@@ -255,6 +255,8 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
     }
   });
   const [showAdBlockerPanel, setShowAdBlockerPanel] = useState(false);
+  const [showDownloadPanel, setShowDownloadPanel] = useState(false);
+  const [showStreamripEmbed, setShowStreamripEmbed] = useState(false);
   const [blockedPopupsCount, setBlockedPopupsCount] = useState(0);
   const [copiedDns, setCopiedDns] = useState(false);
 
@@ -280,6 +282,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
     setEpisode(initialEpisode);
     setSyncedEpisode(null);
     setPlayerFillActive(false);
+    setShowStreamripEmbed(false);
     setManualTmdbInput('');
 
     const isItemAnime = movie.mediaType === 'anime';
@@ -520,6 +523,16 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
           title: enrichedMovie.title,
           poster: embedPoster,
         });
+
+  const streamripUrl: string | null = isAnime
+    ? /^\d+$/.test(resolvedAnilistId)
+      ? `https://streamrip.fun/anime/${encodeURIComponent(resolvedAnilistId)}/${displayEpisode}`
+      : null
+    : enrichedMovie.tmdbId
+      ? isTv
+        ? `https://streamrip.fun/tv/${encodeURIComponent(enrichedMovie.tmdbId)}/${displaySeason}/${displayEpisode}`
+        : `https://streamrip.fun/movie/${encodeURIComponent(enrichedMovie.tmdbId)}`
+      : null;
 
   const progressStorageKey = useMemo(() => {
     if (isAnime) {
@@ -771,17 +784,19 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
             Ad Blocker
           </button>
 
-          {vidriftDownloadUrl && (
-            <a
-              href={vidriftDownloadUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-[#111114] px-3.5 py-2 min-h-[40px] text-xs font-medium text-zinc-200 hover:border-zinc-700 hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Download
-            </a>
-          )}
+          <button
+            type="button"
+            onClick={() => setShowDownloadPanel((v) => !v)}
+            aria-expanded={showDownloadPanel}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 min-h-[40px] text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              showDownloadPanel
+                ? 'border-[#E11D48] bg-[#E11D48]/15 text-white'
+                : 'border-zinc-800 bg-[#111114] text-zinc-200 hover:border-zinc-700 hover:text-white'
+            }`}
+          >
+            <Download className="w-3.5 h-3.5" />
+            Download
+          </button>
 
           {embedUrl && (
             <a
@@ -1008,6 +1023,119 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
             )}
           </div>
         </div>
+
+        {showDownloadPanel && (
+          <div className="mt-4 rounded-xl border border-zinc-800/80 bg-[#111114] p-5 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <h2 className="font-display text-base font-semibold text-white">
+                  Download {enrichedMovie.title}
+                  {isTv
+                    ? ` · S${displaySeason} E${displayEpisode}`
+                    : isAnime
+                      ? ` · Ep ${displayEpisode}`
+                      : ''}
+                </h2>
+                <p className="mt-1 max-w-2xl text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                  Choose Streamrip for grouped MKV/MP4 download mirrors with resolution and size badges, or Vidrift to access its built-in file list.
+                </p>
+              </div>
+              {streamripUrl && (
+                <button
+                  type="button"
+                  onClick={() => setShowStreamripEmbed((v) => !v)}
+                  className="rounded-lg border border-zinc-800 bg-[#070709] px-3.5 py-2 min-h-[40px] text-xs font-medium text-zinc-200 hover:border-zinc-700 hover:text-white transition-colors whitespace-nowrap shrink-0"
+                >
+                  {showStreamripEmbed ? 'Hide Streamrip preview' : 'Open Streamrip inline'}
+                </button>
+              )}
+            </div>
+
+            {streamripUrl || vidriftDownloadUrl ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-zinc-800/70 pt-4">
+                {streamripUrl && (
+                  <div className="flex flex-col justify-between gap-3 rounded-lg border border-zinc-800/80 bg-[#070709] p-4">
+                    <div>
+                      <p className="text-sm font-semibold text-white">Streamrip Mirrors</p>
+                      <p className="mt-1 text-xs text-zinc-400 leading-relaxed">
+                        Multi-source MKV &amp; MP4 download links with quality badges, file sizes, and episode picker.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <a
+                        href={streamripUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#E11D48] px-4 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[#BE123C] transition-colors whitespace-nowrap"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        Download on Streamrip
+                      </a>
+                    </div>
+                  </div>
+                )}
+
+                {vidriftDownloadUrl && (
+                  <div className="flex flex-col justify-between gap-3 rounded-lg border border-zinc-800/80 bg-[#070709] p-4">
+                    <div>
+                      <p className="text-sm font-semibold text-white">Vidrift Direct Files</p>
+                      <p className="mt-1 text-xs text-zinc-400 leading-relaxed">
+                        Also available inside Server 1 · Vidrift via the Download button beside Settings.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <a
+                        href={vidriftDownloadUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-[#111114] px-4 py-2 min-h-[40px] text-xs font-semibold text-zinc-100 hover:border-zinc-500 hover:text-white transition-colors whitespace-nowrap"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        Open Vidrift Download
+                      </a>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="border-t border-zinc-800/70 pt-4 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-zinc-400">
+                  {resolvingDetails
+                    ? 'Resolving TMDB ID for download links...'
+                    : 'A TMDB ID is required for Streamrip and Vidrift download links.'}
+                </p>
+                {!resolvingDetails && (
+                  <form onSubmit={handleApplyManualTmdb} className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={manualTmdbInput}
+                      onChange={(e) => setManualTmdbInput(e.target.value)}
+                      placeholder="Enter TMDB ID (e.g. 27205)"
+                      className="rounded-lg border border-zinc-800 bg-[#070709] px-3 py-2 min-h-[40px] text-base sm:text-xs text-white placeholder:text-zinc-500 focus:border-[#E11D48] focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      className="rounded-lg bg-[#E11D48] px-3.5 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[#BE123C] transition-colors"
+                    >
+                      Apply
+                    </button>
+                  </form>
+                )}
+              </div>
+            )}
+
+            {showStreamripEmbed && streamripUrl && (
+              <div className="overflow-hidden rounded-lg border border-zinc-800 bg-black">
+                <iframe
+                  src={streamripUrl}
+                  title={`Streamrip download options for ${enrichedMovie.title}`}
+                  className="w-full h-[540px] sm:h-[680px] border-0"
+                  referrerPolicy="strict-origin-when-cross-origin"
+                />
+              </div>
+            )}
+          </div>
+        )}
 
         {showAdBlockerPanel && (
           <div className="mt-4 rounded-xl border border-zinc-800/80 bg-[#111114] p-5 space-y-4">
