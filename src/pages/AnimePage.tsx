@@ -3,6 +3,7 @@ import { Search as SearchIcon, X } from 'lucide-react';
 import { ANIME_GENRES, CURATED_ANIME } from '../data/movies';
 import { Movie } from '../types/movie';
 import { MoviePoster } from '../components/MoviePoster';
+import { fetchAnimeCatalogClient } from '../utils/anilistClient';
 
 export type AnimeFeed = 'trending' | 'airing' | 'popular' | 'top_rated';
 
@@ -38,6 +39,7 @@ export const AnimePage: React.FC<AnimePageProps> = ({
 
   useEffect(() => {
     const controller = new AbortController();
+    let cancelled = false;
     setLoading(true);
 
     const params = new URLSearchParams();
@@ -45,27 +47,61 @@ export const AnimePage: React.FC<AnimePageProps> = ({
     if (selectedGenre !== 'All') params.set('genre', selectedGenre);
     if (debouncedQuery.length >= 2) params.set('q', debouncedQuery);
 
-    fetch(`/api/anime?${params.toString()}`, { signal: controller.signal })
-      .then((res) => (res.ok ? (res.json() as Promise<{ anime?: Movie[] }>) : { anime: [] }))
-      .then((data) => {
-        if (Array.isArray(data.anime) && data.anime.length > 0) {
-          setAnimeList(data.anime);
+    (async () => {
+      try {
+        let items: Movie[] = [];
+        try {
+          const res = await fetch(`/api/anime?${params.toString()}`, {
+            signal: controller.signal,
+          });
+          if (res.ok) {
+            const data = (await res.json()) as { anime?: Movie[] };
+            if (Array.isArray(data.anime)) {
+              items = data.anime;
+            }
+          }
+        } catch (err) {
+          if ((err as Error).name === 'AbortError') return;
+        }
+
+        // Fallback to direct AniList GraphQL (CORS *) if Worker egress is rate-limited/degraded
+        if (items.length === 0 && !controller.signal.aborted) {
+          items = await fetchAnimeCatalogClient(
+            {
+              feed: selectedFeed,
+              genre: selectedGenre,
+              query: debouncedQuery.length >= 2 ? debouncedQuery : undefined,
+            },
+            controller.signal
+          );
+        }
+
+        if (cancelled || controller.signal.aborted) return;
+
+        if (items.length > 0) {
+          setAnimeList(items);
         } else if (!debouncedQuery && selectedGenre === 'All') {
           setAnimeList(CURATED_ANIME);
         } else {
           setAnimeList([]);
         }
-      })
-      .catch((err) => {
-        if ((err as Error).name !== 'AbortError') {
+      } catch (err) {
+        if ((err as Error).name !== 'AbortError' && !cancelled) {
           if (!debouncedQuery && selectedGenre === 'All') {
             setAnimeList(CURATED_ANIME);
           }
         }
-      })
-      .finally(() => setLoading(false));
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    })();
 
-    return () => controller.abort();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
   }, [selectedFeed, selectedGenre, debouncedQuery]);
 
   const fallbackMatches = useMemo(() => {

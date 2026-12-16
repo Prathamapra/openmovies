@@ -4,6 +4,7 @@ import { CURATED_ANIME, CURATED_MOVIES, CURATED_TV_SHOWS, findCuratedMovie } fro
 import { Movie } from '../types/movie';
 import { MoviePoster } from '../components/MoviePoster';
 import { extractImdbId } from '../components/DirectStreamModal';
+import { fetchAnimeCatalogClient } from '../utils/anilistClient';
 
 interface SearchPageProps {
   onPlayMovie: (movie: Movie, season?: number, episode?: number) => void;
@@ -75,7 +76,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
         }
         const data = (await res.json()) as { results?: Movie[]; degraded?: boolean };
         const items = Array.isArray(data.results) ? data.results : [];
-        const mapped: Movie[] = items.map((item) => {
+        let mapped: Movie[] = items.map((item) => {
           const existing = findCuratedMovie(item.imdbId);
           if (existing) {
             return {
@@ -112,12 +113,33 @@ export const SearchPage: React.FC<SearchPageProps> = ({
             isLiveResult: true,
           };
         });
+
+        const hasAnime = mapped.some((m) => m.mediaType === 'anime');
+        if (!hasAnime && !controller.signal.aborted) {
+          const clientAnime = await fetchAnimeCatalogClient(
+            { query: trimmed, perPage: 10 },
+            controller.signal
+          );
+          if (clientAnime.length > 0) {
+            mapped = [...mapped, ...clientAnime];
+          }
+        }
+
         setLiveResults(mapped);
         setSearchError(Boolean(data.degraded && mapped.length === 0));
       } catch (err) {
         if ((err as Error).name !== 'AbortError') {
-          setLiveResults([]);
-          setSearchError(true);
+          try {
+            const clientAnime = await fetchAnimeCatalogClient(
+              { query: trimmed, perPage: 10 },
+              controller.signal
+            );
+            setLiveResults(clientAnime);
+            setSearchError(clientAnime.length === 0);
+          } catch {
+            setLiveResults([]);
+            setSearchError(true);
+          }
         }
       } finally {
         setIsSearching(false);

@@ -17,6 +17,7 @@ import {
 import { CURATED_ANIME, CURATED_MOVIES, CURATED_TV_SHOWS } from '../data/movies';
 import { EpisodeInfo, Movie } from '../types/movie';
 import { MoviePoster } from './MoviePoster';
+import { fetchAnimeByIdClient } from '../utils/anilistClient';
 
 interface TheaterPlayerProps {
   movie: Movie;
@@ -235,35 +236,59 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
       if (!needsAnime || !/^\d+$/.test(alId)) return;
 
       const controller = new AbortController();
+      let cancelled = false;
       setResolvingDetails(true);
-      fetch(`/api/anime/${encodeURIComponent(alId)}`, { signal: controller.signal })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data: { anime?: Partial<Movie> | null } | null) => {
-          if (!data?.anime) return;
-          const remote = data.anime;
+      (async () => {
+        try {
+          let remote: Partial<Movie> | null = null;
+          try {
+            const res = await fetch(`/api/anime/${encodeURIComponent(alId)}`, {
+              signal: controller.signal,
+            });
+            if (res.ok) {
+              const data = (await res.json()) as { anime?: Partial<Movie> | null };
+              remote = data?.anime || null;
+            }
+          } catch (err) {
+            if ((err as Error).name === 'AbortError') return;
+          }
+
+          if (!remote && !controller.signal.aborted) {
+            remote = await fetchAnimeByIdClient(alId, controller.signal);
+          }
+
+          if (!remote || cancelled || controller.signal.aborted) return;
+
           setEnrichedMovie((prev) => ({
             ...prev,
-            anilistId: prev.anilistId || remote.anilistId || alId,
-            title: remote.title || prev.title,
-            year: remote.year ?? prev.year,
-            runtime: prev.runtime || remote.runtime,
-            genres: remote.genres && remote.genres.length > 0 ? remote.genres : prev.genres,
-            director: prev.director || remote.director,
-            cast: prev.cast || remote.cast || '',
-            synopsis: prev.synopsis || remote.synopsis,
-            rating: prev.rating ?? remote.rating,
-            posterUrl: prev.posterUrl || remote.posterUrl,
-            backdropUrl: prev.backdropUrl || remote.backdropUrl,
-            totalEpisodes: prev.totalEpisodes ?? remote.totalEpisodes,
-            episodes: prev.episodes?.length ? prev.episodes : remote.episodes,
+            anilistId: prev.anilistId || remote?.anilistId || alId,
+            title: remote?.title || prev.title,
+            year: remote?.year ?? prev.year,
+            runtime: prev.runtime || remote?.runtime,
+            genres:
+              remote?.genres && remote.genres.length > 0 ? remote.genres : prev.genres,
+            director: prev.director || remote?.director,
+            cast: prev.cast || remote?.cast || '',
+            synopsis: prev.synopsis || remote?.synopsis,
+            rating: prev.rating ?? remote?.rating,
+            posterUrl: prev.posterUrl || remote?.posterUrl,
+            backdropUrl: prev.backdropUrl || remote?.backdropUrl,
+            totalEpisodes: prev.totalEpisodes ?? remote?.totalEpisodes,
+            episodes: prev.episodes?.length ? prev.episodes : remote?.episodes,
           }));
-        })
-        .catch(() => {
+        } catch {
           // Keep existing anime metadata
-        })
-        .finally(() => setResolvingDetails(false));
+        } finally {
+          if (!cancelled) {
+            setResolvingDetails(false);
+          }
+        }
+      })();
 
-      return () => controller.abort();
+      return () => {
+        cancelled = true;
+        controller.abort();
+      };
     }
 
     const needsDetails =

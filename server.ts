@@ -16,6 +16,26 @@ export interface WorkerEnv {
 
 const app = new Hono<{ Bindings: WorkerEnv }>();
 
+let d1SchemaReady = false;
+
+async function ensureD1Schema(db: D1Database): Promise<void> {
+  if (d1SchemaReady) return;
+  try {
+    await db
+      .prepare(
+        `CREATE TABLE IF NOT EXISTS feed_cache (
+          cache_key TEXT PRIMARY KEY,
+          payload TEXT NOT NULL,
+          updated_at INTEGER NOT NULL
+        )`
+      )
+      .run();
+    d1SchemaReady = true;
+  } catch (err) {
+    console.error('D1 schema init error:', err);
+  }
+}
+
 async function withD1Cache<T>(
   db: D1Database | undefined,
   cacheKey: string,
@@ -27,6 +47,7 @@ async function withD1Cache<T>(
   let cachedRow: { payload: string; updated_at: number } | null = null;
 
   if (db) {
+    await ensureD1Schema(db);
     try {
       cachedRow = await db
         .prepare('SELECT payload, updated_at FROM feed_cache WHERE cache_key = ?')
@@ -144,8 +165,10 @@ app.get('/api/anime', async (c) => {
       10800,
       () => fetchAnimeCatalog({ feed, genre, query })
     );
+    c.header('Cache-Control', 'public, max-age=300, s-maxage=1800');
     return c.json({ anime, feed, cached, stale: Boolean(stale) });
   } catch {
+    c.header('Cache-Control', 'no-store');
     return c.json({ anime: [], feed, degraded: true });
   }
 });
@@ -165,8 +188,10 @@ app.get('/api/anime/:id', async (c) => {
       () => fetchAnimeById(cleanId),
       (val) => !val
     );
+    c.header('Cache-Control', 'public, max-age=600, s-maxage=3600');
     return c.json({ anime });
   } catch {
+    c.header('Cache-Control', 'no-store');
     return c.json({ anime: null });
   }
 });

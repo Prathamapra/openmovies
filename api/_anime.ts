@@ -107,27 +107,42 @@ function mapAniListMedia(item: AniListMedia, includeEpisodes = false): WebMovieR
 }
 
 async function queryAniList<T>(query: string, variables: Record<string, unknown>): Promise<T | null> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 6000);
-  try {
-    const res = await fetch(ANILIST_ENDPOINT, {
-      method: 'POST',
-      signal: controller.signal,
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        'User-Agent': 'Mozilla/5.0 (compatible; OpenMovies/1.0)',
-      },
-      body: JSON.stringify({ query, variables }),
-    });
-    if (!res.ok) return null;
-    const json = (await res.json()) as { data?: T };
-    return json.data || null;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6500);
+    try {
+      const res = await fetch(ANILIST_ENDPOINT, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({ query, variables }),
+      });
+
+      if (res.status === 429 || res.status >= 500) {
+        if (attempt === 0) {
+          await new Promise((r) => setTimeout(r, 350));
+          continue;
+        }
+        return null;
+      }
+
+      if (!res.ok) return null;
+      const json = (await res.json()) as { data?: T };
+      return json.data || null;
+    } catch {
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, 200));
+        continue;
+      }
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
   }
+  return null;
 }
 
 export async function fetchAnimeCatalog(opts: {
