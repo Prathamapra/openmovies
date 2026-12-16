@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Bookmark,
@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  Download,
   ExternalLink,
   Maximize2,
   Minimize2,
@@ -29,29 +30,71 @@ interface TheaterPlayerProps {
   onToggleSave: (movie: Movie) => void;
 }
 
+interface VidriftBuildOpts {
+  title?: string;
+  poster?: string;
+  dub?: boolean;
+}
+
 interface MovieStreamSource {
   id: string;
   label: string;
   requiresTmdb?: boolean;
-  getUrl: (ids: { imdbId: string; tmdbId?: string }) => string | null;
+  getUrl: (ids: { imdbId: string; tmdbId?: string; title?: string; poster?: string }) => string | null;
 }
 
 interface TvStreamSource {
   id: string;
   label: string;
   requiresTmdb?: boolean;
-  getUrl: (ids: { imdbId: string; tmdbId?: string }, season: number, episode: number) => string | null;
+  getUrl: (
+    ids: { imdbId: string; tmdbId?: string; title?: string; poster?: string },
+    season: number,
+    episode: number
+  ) => string | null;
 }
 
 interface AnimeStreamSource {
   id: string;
   label: string;
-  getUrl: (anilistId: string, episode: number) => string;
+  getUrl: (anilistId: string, episode: number, opts?: VidriftBuildOpts) => string;
 }
+
+const VIDRIFT_ORIGIN = 'https://embed.vidrift.net';
 
 const pickImdbOrTmdb = (imdbId: string, tmdbId?: string): string | null => {
   if (/^tt\d+$/i.test(imdbId)) return imdbId;
   return tmdbId || null;
+};
+
+const buildVidriftUrl = (path: string, opts: VidriftBuildOpts = {}): string => {
+  const params = new URLSearchParams();
+  if (
+    opts.title &&
+    opts.title.trim() &&
+    !/^IMDb (?:Feature|Series) \(tt\d+\)$/i.test(opts.title.trim())
+  ) {
+    params.set('title', opts.title.trim());
+  }
+  params.set('brandColor', 'e11d48');
+  if (
+    typeof window !== 'undefined' &&
+    window.location.protocol === 'https:' &&
+    !['localhost', '127.0.0.1'].includes(window.location.hostname)
+  ) {
+    params.set('brandLogo', `${window.location.origin}/favicon.svg`);
+    params.set('watermark', '1');
+  }
+  if (opts.poster && /^https:\/\//i.test(opts.poster)) {
+    params.set('poster', opts.poster);
+  }
+  params.set('download', '1');
+  params.set('fs', 'parent');
+  params.set('mobileSheets', 'fullscreen');
+  if (opts.dub) {
+    params.set('dub', '1');
+  }
+  return `${VIDRIFT_ORIGIN}/embed/${path}?${params.toString()}`;
 };
 
 const MOVIE_STREAM_SOURCES: MovieStreamSource[] = [
@@ -59,8 +102,8 @@ const MOVIE_STREAM_SOURCES: MovieStreamSource[] = [
     id: 'vidrift-movie',
     label: 'Server 1 · Vidrift',
     requiresTmdb: true,
-    getUrl: ({ tmdbId }) =>
-      tmdbId ? `https://embed.vidrift.net/embed/movie/${encodeURIComponent(tmdbId)}` : null,
+    getUrl: ({ tmdbId, title, poster }) =>
+      tmdbId ? buildVidriftUrl(`movie/${encodeURIComponent(tmdbId)}`, { title, poster }) : null,
   },
   {
     id: 'multiembed-movie',
@@ -120,8 +163,10 @@ const TV_STREAM_SOURCES: TvStreamSource[] = [
     id: 'vidrift-tv',
     label: 'Server 1 · Vidrift',
     requiresTmdb: true,
-    getUrl: ({ tmdbId }, s, e) =>
-      tmdbId ? `https://embed.vidrift.net/embed/tv/${encodeURIComponent(tmdbId)}/${s}/${e}` : null,
+    getUrl: ({ tmdbId, title, poster }, s, e) =>
+      tmdbId
+        ? buildVidriftUrl(`tv/${encodeURIComponent(tmdbId)}/${s}/${e}`, { title, poster })
+        : null,
   },
   {
     id: 'multiembed-tv',
@@ -180,8 +225,8 @@ const ANIME_STREAM_SOURCES: AnimeStreamSource[] = [
   {
     id: 'vidrift-anime',
     label: 'Server 1 · Vidrift',
-    getUrl: (anilistId, episode) =>
-      `https://embed.vidrift.net/embed/anilist/${encodeURIComponent(anilistId)}/${episode}`,
+    getUrl: (anilistId, episode, opts) =>
+      buildVidriftUrl(`anilist/${encodeURIComponent(anilistId)}/${episode}`, opts),
   },
 ];
 
@@ -221,11 +266,20 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
   const [animeSourceId, setAnimeSourceId] = useState<string>(ANIME_STREAM_SOURCES[0].id);
   const [season, setSeason] = useState<number>(initialSeason);
   const [episode, setEpisode] = useState<number>(initialEpisode);
+  const [syncedEpisode, setSyncedEpisode] = useState<{ season: number; episode: number } | null>(
+    null
+  );
+  const [animeDub, setAnimeDub] = useState<boolean>(false);
+  const [playerFillActive, setPlayerFillActive] = useState<boolean>(false);
+  const playerBoxRef = useRef<HTMLDivElement>(null);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
 
   useEffect(() => {
     setEnrichedMovie(movie);
     setSeason(initialSeason);
     setEpisode(initialEpisode);
+    setSyncedEpisode(null);
+    setPlayerFillActive(false);
     setManualTmdbInput('');
 
     const isItemAnime = movie.mediaType === 'anime';
@@ -381,6 +435,9 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
     return Array.from(new Set(eps.map((e) => e.season))).sort((a, b) => a - b);
   }, [enrichedMovie.episodes]);
 
+  const displaySeason = syncedEpisode ? syncedEpisode.season : season;
+  const displayEpisode = syncedEpisode ? syncedEpisode.episode : episode;
+
   const seasonEpisodes = useMemo<EpisodeInfo[]>(() => {
     if (isAnime) {
       if (enrichedMovie.episodes && enrichedMovie.episodes.length > 0) {
@@ -397,12 +454,12 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
       return [];
     }
     const eps = enrichedMovie.episodes || [];
-    return eps.filter((e) => e.season === season).sort((a, b) => a.episode - b.episode);
-  }, [enrichedMovie.episodes, enrichedMovie.totalEpisodes, season, isAnime]);
+    return eps.filter((e) => e.season === displaySeason).sort((a, b) => a.episode - b.episode);
+  }, [enrichedMovie.episodes, enrichedMovie.totalEpisodes, displaySeason, isAnime]);
 
   const currentEpisodeMeta = useMemo(() => {
-    return seasonEpisodes.find((e) => e.episode === episode) || null;
-  }, [seasonEpisodes, episode]);
+    return seasonEpisodes.find((e) => e.episode === displayEpisode) || null;
+  }, [seasonEpisodes, displayEpisode]);
 
   const activeMovieSource =
     MOVIE_STREAM_SOURCES.find((s) => s.id === movieSourceId) || MOVIE_STREAM_SOURCES[0];
@@ -414,11 +471,162 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
   const resolvedAnilistId =
     enrichedMovie.anilistId || enrichedMovie.imdbId.replace(/^al-/i, '');
 
+  const embedPoster = enrichedMovie.backdropUrl || enrichedMovie.posterUrl;
+
   const embedUrl: string | null = isAnime
-    ? activeAnimeSource.getUrl(resolvedAnilistId, episode)
+    ? activeAnimeSource.getUrl(resolvedAnilistId, episode, {
+        title: enrichedMovie.title,
+        poster: embedPoster,
+        dub: animeDub,
+      })
     : isTv
-      ? activeTvSource.getUrl({ imdbId: enrichedMovie.imdbId, tmdbId: enrichedMovie.tmdbId }, season, episode)
-      : activeMovieSource.getUrl({ imdbId: enrichedMovie.imdbId, tmdbId: enrichedMovie.tmdbId });
+      ? activeTvSource.getUrl(
+          {
+            imdbId: enrichedMovie.imdbId,
+            tmdbId: enrichedMovie.tmdbId,
+            title: enrichedMovie.title,
+            poster: embedPoster,
+          },
+          season,
+          episode
+        )
+      : activeMovieSource.getUrl({
+          imdbId: enrichedMovie.imdbId,
+          tmdbId: enrichedMovie.tmdbId,
+          title: enrichedMovie.title,
+          poster: embedPoster,
+        });
+
+  const vidriftDownloadUrl: string | null = isAnime
+    ? ANIME_STREAM_SOURCES[0].getUrl(resolvedAnilistId, displayEpisode, {
+        title: enrichedMovie.title,
+        poster: embedPoster,
+        dub: animeDub,
+      })
+    : isTv
+      ? TV_STREAM_SOURCES[0].getUrl(
+          {
+            imdbId: enrichedMovie.imdbId,
+            tmdbId: enrichedMovie.tmdbId,
+            title: enrichedMovie.title,
+            poster: embedPoster,
+          },
+          displaySeason,
+          displayEpisode
+        )
+      : MOVIE_STREAM_SOURCES[0].getUrl({
+          imdbId: enrichedMovie.imdbId,
+          tmdbId: enrichedMovie.tmdbId,
+          title: enrichedMovie.title,
+          poster: embedPoster,
+        });
+
+  const progressStorageKey = useMemo(() => {
+    if (isAnime) {
+      return `openmovies_pos:al:${resolvedAnilistId}:${displayEpisode}`;
+    }
+    const baseId = enrichedMovie.tmdbId || enrichedMovie.imdbId;
+    return isTv
+      ? `openmovies_pos:tv:${baseId}:${displaySeason}:${displayEpisode}`
+      : `openmovies_pos:movie:${baseId}`;
+  }, [
+    isAnime,
+    isTv,
+    resolvedAnilistId,
+    enrichedMovie.tmdbId,
+    enrichedMovie.imdbId,
+    displaySeason,
+    displayEpisode,
+  ]);
+
+  useEffect(() => {
+    const getEventKey = (data: Record<string, unknown>) => {
+      const al = data.anilist as { id?: number | string; episode?: number } | null | undefined;
+      if (al && al.id) {
+        return `openmovies_pos:al:${al.id}:${al.episode || 1}`;
+      }
+      const tid = data.tmdbId ? String(data.tmdbId) : enrichedMovie.tmdbId || enrichedMovie.imdbId;
+      if (data.mediaType === 'tv' || isTv) {
+        const s = typeof data.season === 'number' ? data.season : displaySeason;
+        const ep = typeof data.episode === 'number' ? data.episode : displayEpisode;
+        return `openmovies_pos:tv:${tid}:${s}:${ep}`;
+      }
+      return `openmovies_pos:movie:${tid}`;
+    };
+
+    const handleMessage = (e: MessageEvent) => {
+      if (e.origin !== VIDRIFT_ORIGIN || !e.data || typeof e.data !== 'object') return;
+      const data = e.data as Record<string, unknown>;
+
+      if (data.type === 'vidrift:progress') {
+        const ct = typeof data.currentTime === 'number' ? data.currentTime : 0;
+        if (ct > 5) {
+          try {
+            localStorage.setItem(getEventKey(data), String(Math.floor(ct)));
+          } catch {
+            // Ignore storage quota errors
+          }
+        }
+        return;
+      }
+
+      if (data.type === 'vidrift:ended') {
+        try {
+          localStorage.removeItem(getEventKey(data));
+        } catch {
+          // Ignore storage errors
+        }
+        return;
+      }
+
+      if (data.type === 'vidrift:episode') {
+        const nextSeason = typeof data.season === 'number' ? data.season : displaySeason;
+        const nextEp = typeof data.episode === 'number' ? data.episode : displayEpisode;
+        setSyncedEpisode({ season: nextSeason, episode: nextEp });
+        return;
+      }
+
+      if (data.type === 'vidrift:fullscreen') {
+        const on = Boolean(data.on);
+        const fill = Boolean(data.fill);
+        if (fill || playerFillActive) {
+          setPlayerFillActive(on);
+          iframeRef.current?.contentWindow?.postMessage(
+            { type: 'vidrift:fullscreen-state', on },
+            VIDRIFT_ORIGIN
+          );
+        } else if (on) {
+          playerBoxRef.current?.requestFullscreen?.().catch(() => {
+            // Fallback to CSS fill if Fullscreen API is unavailable (e.g. iPhone)
+            setPlayerFillActive(true);
+            iframeRef.current?.contentWindow?.postMessage(
+              { type: 'vidrift:fullscreen-state', on: true },
+              VIDRIFT_ORIGIN
+            );
+          });
+        } else if (document.fullscreenElement) {
+          document.exitFullscreen?.().catch(() => {});
+        }
+      }
+    };
+
+    const handleFullscreenChange = () => {
+      const isFs = Boolean(
+        playerBoxRef.current && document.fullscreenElement === playerBoxRef.current
+      );
+      iframeRef.current?.contentWindow?.postMessage(
+        { type: 'vidrift:fullscreen-state', on: isFs },
+        VIDRIFT_ORIGIN
+      );
+    };
+
+    window.addEventListener('message', handleMessage);
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => {
+      window.removeEventListener('message', handleMessage);
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+    };
+  }, [enrichedMovie.tmdbId, enrichedMovie.imdbId, isTv, displaySeason, displayEpisode, playerFillActive]);
 
   const relatedItems = useMemo(() => {
     const pool = isAnime ? CURATED_ANIME : isTv ? CURATED_TV_SHOWS : CURATED_MOVIES;
@@ -461,6 +669,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
   };
 
   const handleStepEpisode = (delta: number) => {
+    setSyncedEpisode(null);
     if (isAnime) {
       const maxEp = enrichedMovie.totalEpisodes || Number.MAX_SAFE_INTEGER;
       setEpisode((prev) => Math.min(maxEp, Math.max(1, prev + delta)));
@@ -468,7 +677,9 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
     }
     const eps = enrichedMovie.episodes || [];
     if (eps.length > 0) {
-      const idx = eps.findIndex((e) => e.season === season && e.episode === episode);
+      const idx = eps.findIndex(
+        (e) => e.season === displaySeason && e.episode === displayEpisode
+      );
       if (idx !== -1) {
         const nextEp = eps[idx + delta];
         if (nextEp) {
@@ -560,6 +771,18 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
             Ad Blocker
           </button>
 
+          {vidriftDownloadUrl && (
+            <a
+              href={vidriftDownloadUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-[#111114] px-3.5 py-2 min-h-[40px] text-xs font-medium text-zinc-200 hover:border-zinc-700 hover:text-white transition-colors whitespace-nowrap shrink-0"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Download
+            </a>
+          )}
+
           {embedUrl && (
             <a
               href={embedUrl}
@@ -612,12 +835,20 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
           theaterWide ? 'max-w-[1440px]' : 'max-w-[1160px]'
         }`}
       >
-        <div className="relative aspect-video w-full overflow-hidden rounded-none sm:rounded-xl border-y sm:border border-zinc-800 bg-black shadow-2xl">
+        <div
+          ref={playerBoxRef}
+          className={
+            playerFillActive
+              ? 'fixed inset-0 z-[70] h-[100dvh] w-full bg-black overflow-hidden'
+              : 'relative aspect-video w-full overflow-hidden rounded-none sm:rounded-xl border-y sm:border border-zinc-800 bg-black shadow-2xl'
+          }
+        >
           {embedUrl ? (
             <iframe
+              ref={iframeRef}
               key={`${enrichedMovie.imdbId}-${
                 isAnime
-                  ? `al-e${episode}-${animeSourceId}`
+                  ? `al-e${episode}-${animeDub ? 'dub' : 'sub'}-${animeSourceId}`
                   : isTv
                     ? `s${season}e${episode}-${tvSourceId}`
                     : movieSourceId
@@ -627,11 +858,36 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
               height="100%"
               frameBorder="0"
               allowFullScreen
+              allow="autoplay; fullscreen; picture-in-picture"
+              referrerPolicy="strict-origin-when-cross-origin"
               sandbox={
                 popupShield
-                  ? 'allow-scripts allow-same-origin allow-forms allow-presentation'
+                  ? 'allow-scripts allow-same-origin allow-forms allow-presentation allow-downloads'
                   : undefined
               }
+              onLoad={() => {
+                if (!activeSourceId.startsWith('vidrift-')) return;
+                try {
+                  const savedPos = Number(localStorage.getItem(progressStorageKey));
+                  if (savedPos > 5) {
+                    iframeRef.current?.contentWindow?.postMessage(
+                      { type: 'vidrift:resume', currentTime: savedPos },
+                      VIDRIFT_ORIGIN
+                    );
+                  }
+                } catch {
+                  // Ignore storage read errors
+                }
+                const isFs =
+                  playerFillActive ||
+                  Boolean(
+                    playerBoxRef.current && document.fullscreenElement === playerBoxRef.current
+                  );
+                iframeRef.current?.contentWindow?.postMessage(
+                  { type: 'vidrift:fullscreen-state', on: isFs },
+                  VIDRIFT_ORIGIN
+                );
+              }}
               title={`Stream ${enrichedMovie.title}`}
               className="h-full w-full border-0"
             />
@@ -830,8 +1086,8 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
               <div>
                 <h2 className="font-display text-lg font-semibold text-white">
                   {isAnime
-                    ? `Episode ${episode}${enrichedMovie.totalEpisodes ? ` of ${enrichedMovie.totalEpisodes}` : ''}`
-                    : `Season ${season} · Episode ${episode}${currentEpisodeMeta ? ` — ${currentEpisodeMeta.title}` : ''}`}
+                    ? `Episode ${displayEpisode}${enrichedMovie.totalEpisodes ? ` of ${enrichedMovie.totalEpisodes}` : ''}`
+                    : `Season ${displaySeason} · Episode ${displayEpisode}${currentEpisodeMeta ? ` — ${currentEpisodeMeta.title}` : ''}`}
                 </h2>
                 {!isAnime && currentEpisodeMeta?.overview && (
                   <p className="mt-1 text-xs sm:text-sm text-zinc-400 max-w-2xl">
@@ -840,11 +1096,34 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                 )}
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {isAnime && (
+                  <div className="inline-flex items-center rounded-lg border border-zinc-800 bg-[#070709] p-1">
+                    <button
+                      type="button"
+                      onClick={() => setAnimeDub(false)}
+                      className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                        !animeDub ? 'bg-[#E11D48] text-white' : 'text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      Sub
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAnimeDub(true)}
+                      className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                        animeDub ? 'bg-[#E11D48] text-white' : 'text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      Dub
+                    </button>
+                  </div>
+                )}
+
                 <button
                   type="button"
                   onClick={() => handleStepEpisode(-1)}
-                  disabled={(isAnime || season <= 1) && episode <= 1}
+                  disabled={(isAnime || displaySeason <= 1) && displayEpisode <= 1}
                   className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-[#070709] px-3.5 py-2 min-h-[42px] text-xs font-medium text-zinc-200 hover:border-zinc-700 disabled:opacity-40 transition-colors whitespace-nowrap"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
@@ -870,6 +1149,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                       key={sNum}
                       type="button"
                       onClick={() => {
+                        setSyncedEpisode(null);
                         setSeason(sNum);
                         const firstInSeason = (enrichedMovie.episodes || []).find(
                           (e) => e.season === sNum
@@ -877,7 +1157,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                         setEpisode(firstInSeason ? firstInSeason.episode : 1);
                       }}
                       className={`rounded-lg px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 text-xs font-medium transition-colors whitespace-nowrap shrink-0 tabular-nums ${
-                        season === sNum
+                        displaySeason === sNum
                           ? 'bg-zinc-100 text-zinc-950'
                           : 'bg-[#070709] text-zinc-400 border border-zinc-800 hover:text-white'
                       }`}
@@ -899,8 +1179,11 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                     <input
                       type="number"
                       min={1}
-                      value={season}
-                      onChange={(e) => setSeason(Math.max(1, Number(e.target.value) || 1))}
+                      value={displaySeason}
+                      onChange={(e) => {
+                        setSyncedEpisode(null);
+                        setSeason(Math.max(1, Number(e.target.value) || 1));
+                      }}
                       className="w-14 rounded-md border border-zinc-800 bg-[#070709] px-2 py-1.5 text-base sm:text-xs text-white tabular-nums focus:border-[#E11D48] focus:outline-none"
                     />
                   </label>
@@ -910,8 +1193,11 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                   <input
                     type="number"
                     min={1}
-                    value={episode}
-                    onChange={(e) => setEpisode(Math.max(1, Number(e.target.value) || 1))}
+                    value={displayEpisode}
+                    onChange={(e) => {
+                      setSyncedEpisode(null);
+                      setEpisode(Math.max(1, Number(e.target.value) || 1));
+                    }}
                     className="w-16 rounded-md border border-zinc-800 bg-[#070709] px-2 py-1.5 text-base sm:text-xs text-white tabular-nums focus:border-[#E11D48] focus:outline-none"
                   />
                 </label>
@@ -929,13 +1215,16 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
               >
                 {seasonEpisodes.map((ep) => {
                   const isCurrent = isAnime
-                    ? ep.episode === episode
-                    : ep.season === season && ep.episode === episode;
+                    ? ep.episode === displayEpisode
+                    : ep.season === displaySeason && ep.episode === displayEpisode;
                   return isAnime ? (
                     <button
                       key={`anime-ep-${ep.episode}`}
                       type="button"
-                      onClick={() => setEpisode(ep.episode)}
+                      onClick={() => {
+                        setSyncedEpisode(null);
+                        setEpisode(ep.episode);
+                      }}
                       className={`rounded-lg border px-2.5 py-2 text-xs font-mono tabular-nums transition-colors ${
                         isCurrent
                           ? 'border-[#E11D48] bg-[#E11D48] text-white font-semibold'
@@ -948,7 +1237,10 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                     <button
                       key={`${ep.season}-${ep.episode}`}
                       type="button"
-                      onClick={() => setEpisode(ep.episode)}
+                      onClick={() => {
+                        setSyncedEpisode(null);
+                        setEpisode(ep.episode);
+                      }}
                       className={`text-left rounded-lg border px-3.5 py-2.5 transition-colors ${
                         isCurrent
                           ? 'border-[#E11D48] bg-[#E11D48]/15 text-white'
