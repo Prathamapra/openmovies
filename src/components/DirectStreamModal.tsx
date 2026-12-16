@@ -33,6 +33,13 @@ export function extractAnilistId(input: string): string | null {
   return rawMatch ? rawMatch[1] : null;
 }
 
+export function extractTmdbId(input: string): string | null {
+  const urlMatch = input.trim().match(/themoviedb\.org\/(?:movie|tv)\/(\d{1,10})/i);
+  if (urlMatch) return urlMatch[1];
+  const rawMatch = input.trim().match(/^(?:tmdb[-:])?(\d{1,10})$/i);
+  return rawMatch ? rawMatch[1] : null;
+}
+
 export const DirectStreamModal: React.FC<DirectStreamModalProps> = ({
   isOpen,
   onClose,
@@ -121,7 +128,27 @@ export const DirectStreamModal: React.FC<DirectStreamModalProps> = ({
 
     const imdbId = extractImdbId(rawValue);
     if (!imdbId) {
-      setError('Enter a valid IMDb ID such as tt1375666 or paste an IMDb title URL.');
+      const tmdbId = extractTmdbId(rawValue);
+      if (tmdbId) {
+        setError('');
+        onPlayMovie(
+          {
+            imdbId: `tmdb-${tmdbId}`,
+            tmdbId,
+            mediaType: targetType,
+            title: `TMDB ${targetType === 'tv' ? 'Series' : 'Movie'} (${tmdbId})`,
+            year: null,
+            genres: [targetType === 'tv' ? 'TV Series' : 'Direct Stream'],
+            cast: '',
+            isLiveResult: true,
+          },
+          targetSeason,
+          targetEpisode
+        );
+        onClose();
+        return;
+      }
+      setError('Enter an IMDb ID (tt1375666), TMDB ID (746036), or paste a title URL.');
       return;
     }
 
@@ -253,7 +280,7 @@ export const DirectStreamModal: React.FC<DirectStreamModalProps> = ({
 
           <div>
             <label htmlFor="imdb-id-input" className="block text-xs font-medium text-zinc-300 mb-2">
-              {mediaType === 'anime' ? 'AniList Anime ID or URL' : 'IMDb Title ID or URL'}
+              {mediaType === 'anime' ? 'AniList Anime ID or URL' : 'IMDb / TMDB Title ID or URL'}
             </label>
             <input
               id="imdb-id-input"
@@ -264,8 +291,8 @@ export const DirectStreamModal: React.FC<DirectStreamModalProps> = ({
                 mediaType === 'anime'
                   ? '16498 or https://anilist.co/anime/16498/'
                   : mediaType === 'tv'
-                    ? 'tt3107288 or https://www.imdb.com/title/tt3107288/'
-                    : 'tt1375666 or https://www.imdb.com/title/tt1375666/'
+                    ? 'tt3107288 or TMDB ID 2004'
+                    : 'tt1375666 or TMDB ID 746036'
               }
               autoFocus
               className="w-full rounded-lg border border-zinc-800 bg-[#070709] px-4 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-[#E11D48] focus:outline-none"

@@ -10,6 +10,9 @@ import {
   Maximize2,
   Minimize2,
   RotateCw,
+  Shield,
+  ShieldCheck,
+  ShieldOff,
 } from 'lucide-react';
 import { CURATED_ANIME, CURATED_MOVIES, CURATED_TV_SHOWS } from '../data/movies';
 import { EpisodeInfo, Movie } from '../types/movie';
@@ -45,63 +48,130 @@ interface AnimeStreamSource {
   getUrl: (anilistId: string, episode: number) => string;
 }
 
+const pickImdbOrTmdb = (imdbId: string, tmdbId?: string): string | null => {
+  if (/^tt\d+$/i.test(imdbId)) return imdbId;
+  return tmdbId || null;
+};
+
 const MOVIE_STREAM_SOURCES: MovieStreamSource[] = [
   {
-    id: '2embed',
-    label: 'Server 1 · 2Embed',
-    getUrl: ({ imdbId }) => `https://www.2embed.cc/embed/${encodeURIComponent(imdbId)}`,
-  },
-  {
-    id: 'vidsrc-mov',
-    label: 'Server 2 · VidSrc.mov',
-    getUrl: ({ imdbId }) => `https://vidsrc.mov/embed/movie/${encodeURIComponent(imdbId)}`,
-  },
-  {
-    id: 'vidsrc-buzz',
-    label: 'Server 3 · VidSrc.buzz',
-    getUrl: ({ imdbId }) => `https://vidsrc.buzz/embed/movie/${encodeURIComponent(imdbId)}`,
-  },
-  {
-    id: '111movies',
-    label: 'Server 4 · 111Movies',
-    getUrl: ({ imdbId }) => `https://111movies.net/movie/${encodeURIComponent(imdbId)}`,
-  },
-  {
     id: 'vidrift-movie',
-    label: 'Server 5 · Vidrift',
+    label: 'Server 1 · Vidrift',
     requiresTmdb: true,
     getUrl: ({ tmdbId }) =>
       tmdbId ? `https://embed.vidrift.net/embed/movie/${encodeURIComponent(tmdbId)}` : null,
+  },
+  {
+    id: 'multiembed-movie',
+    label: 'Server 2 · MultiEmbed',
+    getUrl: ({ imdbId, tmdbId }) =>
+      /^tt\d+$/i.test(imdbId)
+        ? `https://multiembed.mov/?video_id=${encodeURIComponent(imdbId)}`
+        : tmdbId
+          ? `https://multiembed.mov/?video_id=${encodeURIComponent(tmdbId)}&tmdb=1`
+          : null,
+  },
+  {
+    id: 'apiplayer-movie',
+    label: 'Server 3 · ApiPlayer',
+    requiresTmdb: true,
+    getUrl: ({ tmdbId }) =>
+      tmdbId
+        ? `https://apiplayer.ru/embed/movie/${encodeURIComponent(tmdbId)}?autoplay=1&lang=en`
+        : null,
+  },
+  {
+    id: '2embed',
+    label: 'Server 4 · 2Embed',
+    getUrl: ({ imdbId, tmdbId }) => {
+      const id = pickImdbOrTmdb(imdbId, tmdbId);
+      return id ? `https://www.2embed.cc/embed/${encodeURIComponent(id)}` : null;
+    },
+  },
+  {
+    id: 'vidsrc-mov',
+    label: 'Server 5 · VidSrc.mov',
+    getUrl: ({ imdbId, tmdbId }) => {
+      const id = pickImdbOrTmdb(imdbId, tmdbId);
+      return id ? `https://vidsrc.mov/embed/movie/${encodeURIComponent(id)}` : null;
+    },
+  },
+  {
+    id: 'vidsrc-buzz',
+    label: 'Server 6 · VidSrc.buzz',
+    getUrl: ({ imdbId, tmdbId }) => {
+      const id = pickImdbOrTmdb(imdbId, tmdbId);
+      return id ? `https://vidsrc.buzz/embed/movie/${encodeURIComponent(id)}` : null;
+    },
+  },
+  {
+    id: '111movies',
+    label: 'Server 7 · 111Movies',
+    getUrl: ({ imdbId, tmdbId }) => {
+      const id = pickImdbOrTmdb(imdbId, tmdbId);
+      return id ? `https://111movies.net/movie/${encodeURIComponent(id)}` : null;
+    },
   },
 ];
 
 const TV_STREAM_SOURCES: TvStreamSource[] = [
   {
-    id: '111movies-tv',
-    label: 'Server 1 · 111Movies',
-    getUrl: ({ imdbId }, s, e) => `https://111movies.net/tv/${encodeURIComponent(imdbId)}/${s}/${e}`,
-  },
-  {
-    id: 'vidsrc-mov-tv',
-    label: 'Server 2 · VidSrc.mov',
-    getUrl: ({ imdbId }, s, e) => `https://vidsrc.mov/embed/tv/${encodeURIComponent(imdbId)}/${s}/${e}`,
-  },
-  {
-    id: 'vidsrc-buzz-tv',
-    label: 'Server 3 · VidSrc.buzz',
-    getUrl: ({ imdbId }, s, e) => `https://vidsrc.buzz/embed/tv/${encodeURIComponent(imdbId)}/${s}/${e}`,
-  },
-  {
-    id: '2embed-tv',
-    label: 'Server 4 · 2Embed',
-    getUrl: ({ imdbId }, s, e) => `https://www.2embed.cc/embedtv/${encodeURIComponent(imdbId)}&s=${s}&e=${e}`,
-  },
-  {
     id: 'vidrift-tv',
-    label: 'Server 5 · Vidrift',
+    label: 'Server 1 · Vidrift',
     requiresTmdb: true,
     getUrl: ({ tmdbId }, s, e) =>
       tmdbId ? `https://embed.vidrift.net/embed/tv/${encodeURIComponent(tmdbId)}/${s}/${e}` : null,
+  },
+  {
+    id: 'multiembed-tv',
+    label: 'Server 2 · MultiEmbed',
+    getUrl: ({ imdbId, tmdbId }, s, e) =>
+      /^tt\d+$/i.test(imdbId)
+        ? `https://multiembed.mov/?video_id=${encodeURIComponent(imdbId)}&s=${s}&e=${e}`
+        : tmdbId
+          ? `https://multiembed.mov/?video_id=${encodeURIComponent(tmdbId)}&tmdb=1&s=${s}&e=${e}`
+          : null,
+  },
+  {
+    id: 'apiplayer-tv',
+    label: 'Server 3 · ApiPlayer',
+    requiresTmdb: true,
+    getUrl: ({ tmdbId }, s, e) =>
+      tmdbId
+        ? `https://apiplayer.ru/embed/tv/${encodeURIComponent(tmdbId)}/${s}/${e}?autoplay=1&lang=en`
+        : null,
+  },
+  {
+    id: '111movies-tv',
+    label: 'Server 4 · 111Movies',
+    getUrl: ({ imdbId, tmdbId }, s, e) => {
+      const id = pickImdbOrTmdb(imdbId, tmdbId);
+      return id ? `https://111movies.net/tv/${encodeURIComponent(id)}/${s}/${e}` : null;
+    },
+  },
+  {
+    id: 'vidsrc-mov-tv',
+    label: 'Server 5 · VidSrc.mov',
+    getUrl: ({ imdbId, tmdbId }, s, e) => {
+      const id = pickImdbOrTmdb(imdbId, tmdbId);
+      return id ? `https://vidsrc.mov/embed/tv/${encodeURIComponent(id)}/${s}/${e}` : null;
+    },
+  },
+  {
+    id: 'vidsrc-buzz-tv',
+    label: 'Server 6 · VidSrc.buzz',
+    getUrl: ({ imdbId, tmdbId }, s, e) => {
+      const id = pickImdbOrTmdb(imdbId, tmdbId);
+      return id ? `https://vidsrc.buzz/embed/tv/${encodeURIComponent(id)}/${s}/${e}` : null;
+    },
+  },
+  {
+    id: '2embed-tv',
+    label: 'Server 7 · 2Embed',
+    getUrl: ({ imdbId, tmdbId }, s, e) => {
+      const id = pickImdbOrTmdb(imdbId, tmdbId);
+      return id ? `https://www.2embed.cc/embedtv/${encodeURIComponent(id)}&s=${s}&e=${e}` : null;
+    },
   },
 ];
 
@@ -130,6 +200,17 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
   const [enrichedMovie, setEnrichedMovie] = useState<Movie>(movie);
   const [resolvingDetails, setResolvingDetails] = useState(false);
   const [manualTmdbInput, setManualTmdbInput] = useState('');
+  const [popupShield, setPopupShield] = useState<boolean>(() => {
+    try {
+      const stored = localStorage.getItem('openmovies_popup_shield');
+      return stored === null ? true : stored === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const [showAdBlockerPanel, setShowAdBlockerPanel] = useState(false);
+  const [blockedPopupsCount, setBlockedPopupsCount] = useState(0);
+  const [copiedDns, setCopiedDns] = useState(false);
 
   const isAnime = enrichedMovie.mediaType === 'anime';
   const isTv = enrichedMovie.mediaType === 'tv';
@@ -209,8 +290,11 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
           ...prev,
           tmdbId: prev.tmdbId || remote.tmdbId,
           mediaType: prev.mediaType || remote.mediaType,
-          title: remote.title || prev.title,
-          year: remote.year ?? prev.year,
+          title:
+            remote.title && !/^IMDb (?:Feature|Series) \(tt\d+\)$/i.test(remote.title)
+              ? remote.title
+              : prev.title,
+          year: prev.year ?? remote.year,
           runtime: prev.runtime || remote.runtime,
           genres:
             prev.genres.length > 1 ||
@@ -245,6 +329,26 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
       setIsNestedPreview(true);
     }
   }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('openmovies_popup_shield', String(popupShield));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [popupShield]);
+
+  useEffect(() => {
+    if (!popupShield) return;
+    const originalOpen = window.open;
+    window.open = (() => {
+      setBlockedPopupsCount((c) => c + 1);
+      return null;
+    }) as typeof window.open;
+    return () => {
+      window.open = originalOpen;
+    };
+  }, [popupShield]);
 
   const seasonsList = useMemo(() => {
     const eps = enrichedMovie.episodes || [];
@@ -316,6 +420,21 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
     }
   };
 
+  const handleCopyDns = async () => {
+    try {
+      await navigator.clipboard.writeText('dns.adguard-dns.com');
+      setCopiedDns(true);
+      setTimeout(() => setCopiedDns(false), 1800);
+    } catch {
+      // Clipboard may be unavailable in restricted contexts
+    }
+  };
+
+  const handleTogglePopupShield = () => {
+    setPopupShield((prev) => !prev);
+    setFrameKey((k) => k + 1);
+  };
+
   const handleStepEpisode = (delta: number) => {
     if (isAnime) {
       const maxEp = enrichedMovie.totalEpisodes || Number.MAX_SAFE_INTEGER;
@@ -356,6 +475,10 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
     : isTv
       ? activeTvSource.id
       : activeMovieSource.id;
+  const fallbackMovieSource =
+    MOVIE_STREAM_SOURCES.find((s) => !s.requiresTmdb) || MOVIE_STREAM_SOURCES[1];
+  const fallbackTvSource =
+    TV_STREAM_SOURCES.find((s) => !s.requiresTmdb) || TV_STREAM_SOURCES[1];
 
   return (
     <div className="min-h-[calc(100vh-65px)] bg-[#070709] pb-16">
@@ -378,6 +501,38 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
           >
             <RotateCw className="w-3.5 h-3.5" />
             Reload player
+          </button>
+
+          <button
+            type="button"
+            onClick={handleTogglePopupShield}
+            aria-pressed={popupShield}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              popupShield
+                ? 'border-zinc-700 bg-zinc-100 text-zinc-950 hover:bg-white'
+                : 'border-zinc-800 bg-[#111114] text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+            }`}
+          >
+            {popupShield ? (
+              <ShieldCheck className="w-3.5 h-3.5" />
+            ) : (
+              <ShieldOff className="w-3.5 h-3.5" />
+            )}
+            {popupShield ? 'Popup Shield: On' : 'Popup Shield: Off'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowAdBlockerPanel((v) => !v)}
+            aria-expanded={showAdBlockerPanel}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              showAdBlockerPanel
+                ? 'border-[#E11D48] bg-[#E11D48]/15 text-white'
+                : 'border-zinc-800 bg-[#111114] text-zinc-200 hover:border-zinc-700 hover:text-white'
+            }`}
+          >
+            <Shield className="w-3.5 h-3.5" />
+            Ad Blocker
           </button>
 
           {embedUrl && (
@@ -441,12 +596,17 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                   : isTv
                     ? `s${season}e${episode}-${tvSourceId}`
                     : movieSourceId
-              }-${frameKey}`}
+              }-${popupShield ? 'shielded' : 'open'}-${frameKey}`}
               src={embedUrl}
               width="100%"
               height="100%"
               frameBorder="0"
               allowFullScreen
+              sandbox={
+                popupShield
+                  ? 'allow-scripts allow-same-origin allow-forms allow-presentation'
+                  : undefined
+              }
               title={`Stream ${enrichedMovie.title}`}
               className="h-full w-full border-0"
             />
@@ -454,13 +614,13 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
             <div className="flex h-full w-full flex-col items-center justify-center p-6 text-center bg-[#0b0b0e]">
               <h2 className="font-display text-lg sm:text-xl font-semibold text-white">
                 {resolvingDetails
-                  ? 'Resolving TMDB ID for Vidrift...'
-                  : 'TMDB ID required for Vidrift'}
+                  ? `Resolving TMDB ID for ${isTv ? activeTvSource.label : activeMovieSource.label}...`
+                  : `TMDB ID required for ${isTv ? activeTvSource.label : activeMovieSource.label}`}
               </h2>
               <p className="mt-2 max-w-md text-xs sm:text-sm text-zinc-400">
                 {resolvingDetails
                   ? 'Looking up the matching TMDB identifier from web metadata.'
-                  : 'This title did not include a TMDB ID automatically. Switch to another server or enter the TMDB ID below.'}
+                  : 'This title did not include a TMDB ID automatically. Switch to a backup server or enter the TMDB ID below.'}
               </p>
               {!resolvingDetails && (
                 <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
@@ -468,12 +628,12 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                     type="button"
                     onClick={() =>
                       isTv
-                        ? setTvSourceId(TV_STREAM_SOURCES[0].id)
-                        : setMovieSourceId(MOVIE_STREAM_SOURCES[0].id)
+                        ? setTvSourceId(fallbackTvSource.id)
+                        : setMovieSourceId(fallbackMovieSource.id)
                     }
                     className="rounded-lg bg-[#E11D48] px-4 py-2 text-xs font-semibold text-white hover:bg-[#BE123C] transition-colors"
                   >
-                    Switch to Server 1
+                    Switch to {isTv ? fallbackTvSource.label : fallbackMovieSource.label}
                   </button>
                   <form onSubmit={handleApplyManualTmdb} className="flex items-center gap-2">
                     <input
@@ -566,6 +726,76 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
             )}
           </div>
         </div>
+
+        {showAdBlockerPanel && (
+          <div className="mt-4 rounded-xl border border-zinc-800/80 bg-[#111114] p-5 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <h2 className="font-display text-base font-semibold text-white">
+                  Built-in Ad &amp; Popup Protection
+                </h2>
+                <p className="mt-1 max-w-2xl text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                  Popup Shield sandboxes the video frame without popup or redirect permissions, stopping click-hijack tabs and pop-unders from opening. If a server displays a sandbox warning instead of playing, toggle Popup Shield off for that stream or switch servers.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleTogglePopupShield}
+                className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  popupShield
+                    ? 'bg-zinc-100 text-zinc-950 hover:bg-white'
+                    : 'bg-[#E11D48] text-white hover:bg-[#BE123C]'
+                }`}
+              >
+                {popupShield ? 'Disable Popup Shield' : 'Enable Popup Shield'}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-zinc-800/70 pt-4 text-xs">
+              <div className="space-y-1.5">
+                <p className="font-medium text-zinc-200">
+                  Active Browser Shield{blockedPopupsCount > 0 ? ` · ${blockedPopupsCount} blocked` : ''}
+                </p>
+                <p className="text-zinc-400 leading-relaxed">
+                  {popupShield
+                    ? 'Iframe popups, pop-unders, and parent tab redirects are blocked. Host window.open calls are also locked while playing.'
+                    : 'Popup Shield is currently off. Re-enable anytime to restore iframe popup and redirect blocking.'}
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <p className="font-medium text-zinc-200">
+                  Block In-Video Ads Across All Embeds
+                </p>
+                <p className="text-zinc-400 leading-relaxed">
+                  Browsers isolate third-party video frames from page scripts, so network-level ad blocking inside the player requires Private DNS or a browser extension such as uBlock Origin or Brave Shields.
+                </p>
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  <span className="font-mono text-zinc-200 bg-[#070709] border border-zinc-800 rounded-md px-2.5 py-1.5">
+                    dns.adguard-dns.com
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCopyDns}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-zinc-800 bg-[#070709] px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-zinc-700 hover:text-white transition-colors whitespace-nowrap"
+                  >
+                    {copiedDns ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        Copied DNS
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        Copy Private DNS
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* TV Season & Episode Navigator OR Anime Episode Navigator */}
         {(isTv || isAnime) && (
@@ -796,20 +1026,22 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                 <dd className="font-mono text-xs text-zinc-200">{enrichedMovie.tmdbId}</dd>
               </div>
             )}
-            <div className="flex items-center justify-between gap-4">
-              <dt className="text-zinc-500 shrink-0">{isAnime ? 'AniList ID' : 'IMDb ID'}</dt>
-              <dd className="flex items-center gap-2">
-                <span className="font-mono text-xs text-zinc-200">{primaryIdToCopy}</span>
-                <button
-                  type="button"
-                  onClick={handleCopyId}
-                  aria-label={isAnime ? 'Copy AniList ID' : 'Copy IMDb ID'}
-                  className="inline-flex items-center justify-center rounded-md border border-zinc-800 p-1.5 text-zinc-400 hover:text-white hover:border-zinc-700 transition-colors"
-                >
-                  {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                </button>
-              </dd>
-            </div>
+            {(isAnime || /^tt\d+$/i.test(enrichedMovie.imdbId)) && (
+              <div className="flex items-center justify-between gap-4">
+                <dt className="text-zinc-500 shrink-0">{isAnime ? 'AniList ID' : 'IMDb ID'}</dt>
+                <dd className="flex items-center gap-2">
+                  <span className="font-mono text-xs text-zinc-200">{primaryIdToCopy}</span>
+                  <button
+                    type="button"
+                    onClick={handleCopyId}
+                    aria-label={isAnime ? 'Copy AniList ID' : 'Copy IMDb ID'}
+                    className="inline-flex items-center justify-center rounded-md border border-zinc-800 p-1.5 text-zinc-400 hover:text-white hover:border-zinc-700 transition-colors"
+                  >
+                    {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                  </button>
+                </dd>
+              </div>
+            )}
           </dl>
         </div>
 

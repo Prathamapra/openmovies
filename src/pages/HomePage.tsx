@@ -51,7 +51,6 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [newReleases, setNewReleases] = useState<Movie[]>([]);
   const [topRatedWeb, setTopRatedWeb] = useState<Movie[]>([]);
   const [loadingFeeds, setLoadingFeeds] = useState(true);
-  const [heroMode, setHeroMode] = useState<'featured' | 'trending'>('featured');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -97,7 +96,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     [trendingMovies]
   );
 
-  const activeHero = heroMode === 'trending' && trendingLead ? trendingLead : HERO_MOVIE;
+  const activeHero = trendingLead || HERO_MOVIE;
   const heroSaved = isSaved(activeHero.imdbId);
 
   const displayedTrending = useMemo(
@@ -158,35 +157,8 @@ export const HomePage: React.FC<HomePageProps> = ({
 
           <div className="relative z-10 mx-auto w-full max-w-[1440px] px-4 sm:px-8 py-12 lg:py-16">
             <div className="max-w-2xl space-y-4">
-              {trendingLead && (
-                <div className="inline-flex items-center gap-1 rounded-lg bg-[#111114]/85 p-1 border border-zinc-800/80">
-                  <button
-                    type="button"
-                    onClick={() => setHeroMode('featured')}
-                    className={`rounded-md px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
-                      heroMode === 'featured'
-                        ? 'bg-zinc-100 text-zinc-950'
-                        : 'text-zinc-300 hover:text-white'
-                    }`}
-                  >
-                    Editor&apos;s Pick
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setHeroMode('trending')}
-                    className={`rounded-md px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
-                      heroMode === 'trending'
-                        ? 'bg-[#E11D48] text-white'
-                        : 'text-zinc-300 hover:text-white'
-                    }`}
-                  >
-                    #1 Trending Now
-                  </button>
-                </div>
-              )}
-
               <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-zinc-300 tabular-nums">
-                <span>{heroMode === 'trending' ? 'Trending #1 Worldwide' : 'Featured Selection'}</span>
+                <span>{trendingLead ? 'Trending #1 Worldwide' : 'Featured Selection'}</span>
                 {activeHero.year && (
                   <>
                     <span aria-hidden="true">·</span>
