@@ -346,18 +346,18 @@ export const DiscoverPage: React.FC<DiscoverPageProps> = ({
   };
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 sm:px-8 py-10 pb-20">
-      <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-zinc-800/80 pb-6">
+    <div className="mx-auto max-w-[1440px] px-4 sm:px-8 py-6 sm:py-10 pb-14 sm:pb-20">
+      <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-zinc-800/80 pb-5 sm:pb-6">
         <div>
-          <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-white">
+          <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-white">
             Discover Movies &amp; TV Shows
           </h1>
-          <p className="mt-2 max-w-2xl text-sm sm:text-[15px] text-zinc-400">
+          <p className="mt-1.5 sm:mt-2 max-w-2xl text-sm sm:text-[15px] text-zinc-400">
             Explore live trending films and series by language, region, genre, and era.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full lg:w-auto shrink-0">
           {/* Media Type Selector */}
           <div className="flex items-center gap-1 p-1 rounded-lg bg-[#111114] border border-zinc-800/80 shrink-0">
             {MEDIA_TYPE_TABS.map((tab) => {
@@ -367,7 +367,7 @@ export const DiscoverPage: React.FC<DiscoverPageProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setMediaType(tab.id)}
-                  className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
+                  className={`rounded-md px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
                     active ? 'bg-zinc-100 text-zinc-950' : 'text-zinc-400 hover:text-zinc-200'
                   }`}
                 >
@@ -378,7 +378,7 @@ export const DiscoverPage: React.FC<DiscoverPageProps> = ({
           </div>
 
           {/* Feed Selector */}
-          <div className="flex items-center gap-1 p-1 rounded-lg bg-[#111114] border border-zinc-800/80 overflow-x-auto max-w-full shrink-0">
+          <div className="flex items-center gap-1 p-1 rounded-lg bg-[#111114] border border-zinc-800/80 overflow-x-auto no-scrollbar max-w-full">
             {FEED_TABS.map((tab) => {
               const active = selectedFeed === tab.id;
               return (
@@ -386,7 +386,7 @@ export const DiscoverPage: React.FC<DiscoverPageProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setSelectedFeed(tab.id)}
-                  className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
+                  className={`rounded-md px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
                     active ? 'bg-[#E11D48] text-white' : 'text-zinc-400 hover:text-zinc-200'
                   }`}
                 >
@@ -399,9 +399,9 @@ export const DiscoverPage: React.FC<DiscoverPageProps> = ({
       </header>
 
       {/* Filter Toolbar */}
-      <div className="mt-6 space-y-4">
+      <div className="mt-5 sm:mt-6 space-y-4">
         {/* Genre Tabs */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-2" role="tablist" aria-label="Filter by genre">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1" role="tablist" aria-label="Filter by genre">
           {ALL_GENRES.map((genre) => {
             const active = selectedGenre === genre;
             return (
@@ -411,7 +411,7 @@ export const DiscoverPage: React.FC<DiscoverPageProps> = ({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setSelectedGenre(genre)}
-                className={`rounded-lg px-3.5 py-2 text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
+                className={`rounded-lg px-3.5 py-2 min-h-[38px] sm:min-h-0 text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
                   active
                     ? 'bg-zinc-100 text-zinc-950'
                     : 'bg-[#111114] text-zinc-400 border border-zinc-800/80 hover:text-zinc-100 hover:border-zinc-700'
@@ -424,39 +424,41 @@ export const DiscoverPage: React.FC<DiscoverPageProps> = ({
         </div>
 
         {/* Language, Region, Era & Sort Controls */}
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800/80 pb-5">
-          <div className="flex flex-wrap items-center gap-3">
-            <label className="flex items-center gap-2 text-xs text-zinc-400">
-              <span className="whitespace-nowrap">Language</span>
-              <select
-                value={selectedLanguage}
-                onChange={(e) => setSelectedLanguage(e.target.value)}
-                className="rounded-lg border border-zinc-800 bg-[#111114] px-3 py-2 text-xs font-medium text-zinc-200 focus:border-[#E11D48] focus:outline-none"
-              >
-                {ALL_LANGUAGES.map((lang) => (
-                  <option key={lang} value={lang}>
-                    {lang}
-                  </option>
-                ))}
-              </select>
-            </label>
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 sm:gap-4 border-b border-zinc-800/80 pb-5">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 w-full lg:w-auto">
+            <div className="grid grid-cols-2 sm:flex sm:items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
+              <label className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 text-xs text-zinc-400">
+                <span className="whitespace-nowrap">Language</span>
+                <select
+                  value={selectedLanguage}
+                  onChange={(e) => setSelectedLanguage(e.target.value)}
+                  className="w-full sm:w-auto rounded-lg border border-zinc-800 bg-[#111114] px-3 py-2 min-h-[42px] sm:min-h-0 text-base sm:text-xs font-medium text-zinc-200 focus:border-[#E11D48] focus:outline-none"
+                >
+                  {ALL_LANGUAGES.map((lang) => (
+                    <option key={lang} value={lang}>
+                      {lang}
+                    </option>
+                  ))}
+                </select>
+              </label>
 
-            <label className="flex items-center gap-2 text-xs text-zinc-400">
-              <span className="whitespace-nowrap">Region</span>
-              <select
-                value={selectedRegion}
-                onChange={(e) => setSelectedRegion(e.target.value)}
-                className="rounded-lg border border-zinc-800 bg-[#111114] px-3 py-2 text-xs font-medium text-zinc-200 focus:border-[#E11D48] focus:outline-none"
-              >
-                {REGION_GROUPS.map((reg) => (
-                  <option key={reg.id} value={reg.id}>
-                    {reg.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+              <label className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 text-xs text-zinc-400">
+                <span className="whitespace-nowrap">Region</span>
+                <select
+                  value={selectedRegion}
+                  onChange={(e) => setSelectedRegion(e.target.value)}
+                  className="w-full sm:w-auto rounded-lg border border-zinc-800 bg-[#111114] px-3 py-2 min-h-[42px] sm:min-h-0 text-base sm:text-xs font-medium text-zinc-200 focus:border-[#E11D48] focus:outline-none"
+                >
+                  {REGION_GROUPS.map((reg) => (
+                    <option key={reg.id} value={reg.id}>
+                      {reg.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
 
-            <div className="flex items-center gap-1 p-1 rounded-lg bg-[#111114] border border-zinc-800/80 overflow-x-auto max-w-full">
+            <div className="flex items-center gap-1 p-1 rounded-lg bg-[#111114] border border-zinc-800/80 overflow-x-auto no-scrollbar max-w-full">
               {ERA_OPTIONS.map((era) => {
                 const active = selectedEra === era.id;
                 return (
@@ -464,7 +466,7 @@ export const DiscoverPage: React.FC<DiscoverPageProps> = ({
                     key={era.id}
                     type="button"
                     onClick={() => setSelectedEra(era.id)}
-                    className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
+                    className={`rounded-md px-3 py-2 sm:py-1.5 min-h-[36px] sm:min-h-0 text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
                       active ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200'
                     }`}
                   >
@@ -475,7 +477,7 @@ export const DiscoverPage: React.FC<DiscoverPageProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center justify-between sm:justify-end gap-4">
             <span className="text-xs text-zinc-400 tabular-nums whitespace-nowrap">
               {loadingRegional
                 ? 'Loading regional titles...'
@@ -489,7 +491,7 @@ export const DiscoverPage: React.FC<DiscoverPageProps> = ({
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortOption)}
-                className="rounded-lg border border-zinc-800 bg-[#111114] px-3 py-2 text-xs font-medium text-zinc-200 focus:border-[#E11D48] focus:outline-none"
+                className="rounded-lg border border-zinc-800 bg-[#111114] px-3 py-2 min-h-[42px] sm:min-h-0 text-base sm:text-xs font-medium text-zinc-200 focus:border-[#E11D48] focus:outline-none"
               >
                 <option value="popular">Trending Order</option>
                 <option value="rating">Highest Rated</option>
@@ -503,7 +505,7 @@ export const DiscoverPage: React.FC<DiscoverPageProps> = ({
 
       {/* Results Grid */}
       {filteredMovies.length > 0 ? (
-        <div className="mt-8 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-x-5 gap-y-8">
+        <div className="mt-6 sm:mt-8 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-x-3.5 gap-y-6 sm:gap-x-5 sm:gap-y-8">
           {filteredMovies.map((movie) => (
             <MoviePoster
               key={movie.imdbId}
@@ -515,7 +517,7 @@ export const DiscoverPage: React.FC<DiscoverPageProps> = ({
           ))}
         </div>
       ) : (
-        <div className="mt-16 flex flex-col items-center justify-center rounded-xl border border-zinc-800/80 bg-[#111114] px-6 py-16 text-center">
+        <div className="mt-12 sm:mt-16 flex flex-col items-center justify-center rounded-xl border border-zinc-800/80 bg-[#111114] px-6 py-14 sm:py-16 text-center">
           <h2 className="font-display text-xl font-semibold text-white">No titles match these filters</h2>
           <p className="mt-2 max-w-md text-sm text-zinc-400">
             Try switching between All, Movies, or TV Shows, or resetting language, region, or decade filters.
@@ -523,7 +525,7 @@ export const DiscoverPage: React.FC<DiscoverPageProps> = ({
           <button
             type="button"
             onClick={resetFilters}
-            className="mt-5 rounded-lg bg-[#E11D48] px-4 py-2 text-sm font-semibold text-white hover:bg-[#BE123C] transition-colors"
+            className="mt-5 rounded-lg bg-[#E11D48] px-5 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#BE123C] transition-colors"
           >
             Reset filters
           </button>

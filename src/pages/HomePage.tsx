@@ -128,10 +128,10 @@ export const HomePage: React.FC<HomePageProps> = ({
   );
 
   return (
-    <div className="pb-20">
+    <div className="pb-12 sm:pb-20">
       {/* Dominant Cinematic Hero Spotlight */}
       <section aria-label="Featured film" className="relative w-full overflow-hidden border-b border-zinc-800/80">
-        <div className="relative min-h-[520px] lg:min-h-[600px] w-full flex items-end">
+        <div className="relative min-h-[400px] sm:min-h-[500px] lg:min-h-[580px] w-full flex items-end">
           <img
             src={activeHero.backdropUrl || activeHero.posterUrl || HERO_MOVIE.backdropUrl}
             alt={`${activeHero.title} backdrop`}
@@ -155,8 +155,8 @@ export const HomePage: React.FC<HomePageProps> = ({
             className="absolute inset-0 bg-gradient-to-r from-[#070709]/95 via-[#070709]/70 to-transparent"
           />
 
-          <div className="relative z-10 mx-auto w-full max-w-[1440px] px-4 sm:px-8 py-12 lg:py-16">
-            <div className="max-w-2xl space-y-4">
+          <div className="relative z-10 mx-auto w-full max-w-[1440px] px-4 sm:px-8 py-8 sm:py-12 lg:py-16">
+            <div className="max-w-2xl space-y-3 sm:space-y-4">
               <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-zinc-300 tabular-nums">
                 <span>{trendingLead ? 'Trending #1 Worldwide' : 'Featured Selection'}</span>
                 {activeHero.year && (
@@ -187,12 +187,12 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <span className="font-mono text-xs text-zinc-300">{activeHero.imdbId}</span>
               </div>
 
-              <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-white text-balance">
+              <h1 className="font-display text-3xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-white text-balance">
                 {activeHero.title}
               </h1>
 
               {activeHero.synopsis && (
-                <p className="text-[15px] sm:text-base leading-relaxed text-zinc-300 max-w-xl line-clamp-3">
+                <p className="text-sm sm:text-base leading-relaxed text-zinc-300 max-w-xl line-clamp-3">
                   {activeHero.synopsis}
                 </p>
               )}
@@ -207,7 +207,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <button
                   type="button"
                   onClick={() => onPlayMovie(activeHero)}
-                  className="inline-flex items-center gap-2 rounded-lg bg-[#E11D48] px-6 py-3 text-sm font-semibold text-white hover:bg-[#BE123C] transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48] focus-visible:ring-offset-2 focus-visible:ring-offset-[#070709]"
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#E11D48] px-5 sm:px-6 py-3 min-h-[44px] text-sm font-semibold text-white hover:bg-[#BE123C] transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48] focus-visible:ring-offset-2 focus-visible:ring-offset-[#070709]"
                 >
                   <Play className="w-4 h-4 fill-current" />
                   Watch Now
@@ -216,7 +216,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <button
                   type="button"
                   onClick={() => onToggleSave(activeHero)}
-                  className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-[#111114]/85 px-5 py-3 text-sm font-medium text-zinc-100 hover:border-zinc-500 hover:bg-[#18181b] transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48]"
+                  className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-[#111114]/85 px-4 sm:px-5 py-3 min-h-[44px] text-sm font-medium text-zinc-100 hover:border-zinc-500 hover:bg-[#18181b] transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48]"
                 >
                   <Bookmark className={`w-4 h-4 ${heroSaved ? 'fill-current text-[#E11D48]' : ''}`} />
                   {heroSaved ? 'Saved to Watchlist' : 'Add to Watchlist'}
@@ -227,21 +227,21 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
       </section>
 
-      <div className="mx-auto max-w-[1440px] px-4 sm:px-8 space-y-14 mt-10">
+      <div className="mx-auto max-w-[1440px] px-4 sm:px-8 space-y-10 sm:space-y-14 mt-7 sm:mt-10">
         {/* Language & Region Quick Bar */}
-        <section aria-label="Filter by language or region" className="rounded-xl border border-zinc-800/80 bg-[#111114] p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <section aria-label="Filter by language or region" className="rounded-xl border border-zinc-800/80 bg-[#111114] p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 sm:gap-4">
           <div className="flex items-center gap-2.5 text-sm font-medium text-zinc-200 shrink-0">
             <Globe className="w-4 h-4 text-[#E11D48]" />
             <span>Browse by language or region</span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0 sm:flex-wrap sm:overflow-visible">
             {QUICK_LANGUAGES.map((lang) => (
               <button
                 key={lang}
                 type="button"
                 onClick={() => onExploreFilter({ language: lang })}
-                className="rounded-lg border border-zinc-800 bg-[#070709] px-3 py-1.5 text-xs font-medium text-zinc-300 hover:border-zinc-600 hover:text-white transition-colors whitespace-nowrap"
+                className="rounded-lg border border-zinc-800 bg-[#070709] px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 text-xs font-medium text-zinc-300 hover:border-zinc-600 hover:text-white transition-colors whitespace-nowrap shrink-0"
               >
                 {lang}
               </button>
@@ -252,7 +252,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 key={reg.id}
                 type="button"
                 onClick={() => onExploreFilter({ region: reg.id })}
-                className="rounded-lg border border-zinc-800 bg-[#070709] px-3 py-1.5 text-xs font-medium text-zinc-300 hover:border-zinc-600 hover:text-white transition-colors whitespace-nowrap"
+                className="rounded-lg border border-zinc-800 bg-[#070709] px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 text-xs font-medium text-zinc-300 hover:border-zinc-600 hover:text-white transition-colors whitespace-nowrap shrink-0"
               >
                 {reg.label}
               </button>
@@ -268,7 +268,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 Continue Watching
               </h2>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3.5 sm:gap-5">
               {recentMovies.slice(0, 5).map((movie) => (
                 <MoviePoster
                   key={movie.imdbId}
@@ -284,21 +284,21 @@ export const HomePage: React.FC<HomePageProps> = ({
 
         {/* Trending Now (Live from Web) */}
         <section aria-labelledby="trending-heading">
-          <div className="flex items-baseline justify-between gap-4 mb-5">
-            <h2 id="trending-heading" className="font-display text-2xl font-semibold tracking-tight text-white">
+          <div className="flex items-baseline justify-between gap-4 mb-4 sm:mb-5">
+            <h2 id="trending-heading" className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-white">
               Trending Movies
             </h2>
             <button
               type="button"
               onClick={() => onExploreFilter({ feed: 'trending', mediaType: 'movie' })}
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-zinc-400 hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-zinc-400 hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
-              View all trending movies
+              View all
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
           {loadingFeeds && trendingMovies.length === 0 ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3.5 sm:gap-5">
               {Array.from({ length: 5 }).map((_, i) => (
                 <div key={i} className="space-y-2.5 animate-pulse">
                   <div className="aspect-[3/4] w-full rounded-xl bg-zinc-900 border border-zinc-800/60" />
@@ -308,7 +308,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               ))}
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-x-5 gap-y-8">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-x-3.5 gap-y-6 sm:gap-x-5 sm:gap-y-8">
               {displayedTrending.map((movie) => (
                 <MoviePoster
                   key={movie.imdbId}
@@ -324,21 +324,21 @@ export const HomePage: React.FC<HomePageProps> = ({
 
         {/* Trending TV Shows */}
         <section aria-labelledby="trending-tv-heading">
-          <div className="flex items-baseline justify-between gap-4 mb-5">
-            <h2 id="trending-tv-heading" className="font-display text-2xl font-semibold tracking-tight text-white">
+          <div className="flex items-baseline justify-between gap-4 mb-4 sm:mb-5">
+            <h2 id="trending-tv-heading" className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-white">
               Trending TV Shows
             </h2>
             <button
               type="button"
               onClick={() => onExploreFilter({ feed: 'trending', mediaType: 'tv' })}
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-zinc-400 hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-zinc-400 hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
-              Browse all TV shows
+              Browse TV
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
           {loadingFeeds && trendingShows.length === 0 ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3.5 sm:gap-5">
               {Array.from({ length: 5 }).map((_, i) => (
                 <div key={i} className="space-y-2.5 animate-pulse">
                   <div className="aspect-[3/4] w-full rounded-xl bg-zinc-900 border border-zinc-800/60" />
@@ -348,7 +348,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               ))}
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-x-5 gap-y-8">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-x-3.5 gap-y-6 sm:gap-x-5 sm:gap-y-8">
               {displayedTvShows.map((show) => (
                 <MoviePoster
                   key={show.imdbId}
@@ -364,20 +364,20 @@ export const HomePage: React.FC<HomePageProps> = ({
 
         {/* Trending Anime */}
         <section aria-labelledby="trending-anime-heading">
-          <div className="flex items-baseline justify-between gap-4 mb-5">
-            <h2 id="trending-anime-heading" className="font-display text-2xl font-semibold tracking-tight text-white">
+          <div className="flex items-baseline justify-between gap-4 mb-4 sm:mb-5">
+            <h2 id="trending-anime-heading" className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-white">
               Trending Anime
             </h2>
             <button
               type="button"
               onClick={onOpenAnime}
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-zinc-400 hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-zinc-400 hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
-              Browse all anime
+              Browse anime
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3.5 sm:gap-5">
             {displayedAnime.map((anime) => (
               <MoviePoster
                 key={anime.imdbId}
@@ -392,20 +392,20 @@ export const HomePage: React.FC<HomePageProps> = ({
 
         {/* New & Recent Releases */}
         <section aria-labelledby="new-releases-heading">
-          <div className="flex items-baseline justify-between gap-4 mb-5">
-            <h2 id="new-releases-heading" className="font-display text-2xl font-semibold tracking-tight text-white">
+          <div className="flex items-baseline justify-between gap-4 mb-4 sm:mb-5">
+            <h2 id="new-releases-heading" className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-white">
               Recent Releases
             </h2>
             <button
               type="button"
               onClick={() => onExploreFilter({ feed: 'new_releases' })}
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-zinc-400 hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-zinc-400 hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
-              Browse new releases
+              Browse new
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3.5 sm:gap-5">
             {displayedNew.map((movie) => (
               <MoviePoster
                 key={movie.imdbId}
@@ -420,20 +420,20 @@ export const HomePage: React.FC<HomePageProps> = ({
 
         {/* Top Rated Worldwide */}
         <section aria-labelledby="top-rated-heading">
-          <div className="flex items-baseline justify-between gap-4 mb-5">
-            <h2 id="top-rated-heading" className="font-display text-2xl font-semibold tracking-tight text-white">
+          <div className="flex items-baseline justify-between gap-4 mb-4 sm:mb-5">
+            <h2 id="top-rated-heading" className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-white">
               Top Rated Worldwide
             </h2>
             <button
               type="button"
               onClick={() => onExploreFilter({ feed: 'top_rated' })}
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-zinc-400 hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-zinc-400 hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
-              Explore top rated
+              Explore top
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3.5 sm:gap-5">
             {displayedTop.map((movie) => (
               <MoviePoster
                 key={movie.imdbId}

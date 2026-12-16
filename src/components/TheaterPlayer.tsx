@@ -483,21 +483,21 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
   return (
     <div className="min-h-[calc(100vh-65px)] bg-[#070709] pb-16">
       {/* Top Action Strip */}
-      <div className="mx-auto max-w-[1440px] px-4 sm:px-8 pt-6 pb-4 flex flex-wrap items-center justify-between gap-4">
+      <div className="mx-auto max-w-[1440px] px-4 sm:px-8 pt-3 sm:pt-6 pb-3 sm:pb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-4">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-2 text-sm font-medium text-zinc-400 hover:text-white transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48] rounded-sm"
+          className="inline-flex items-center gap-2 text-sm font-medium text-zinc-400 hover:text-white transition-colors whitespace-nowrap shrink-0 self-start min-h-[36px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48] rounded-sm"
         >
           <ArrowLeft className="w-4 h-4" />
           Back to catalog
         </button>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0 sm:flex-wrap max-w-full">
           <button
             type="button"
             onClick={() => setFrameKey((k) => k + 1)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-[#111114] px-3.5 py-2 text-xs font-medium text-zinc-200 hover:border-zinc-700 hover:text-white transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-[#111114] px-3.5 py-2 min-h-[40px] text-xs font-medium text-zinc-200 hover:border-zinc-700 hover:text-white transition-colors whitespace-nowrap shrink-0"
           >
             <RotateCw className="w-3.5 h-3.5" />
             Reload player
@@ -507,7 +507,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
             type="button"
             onClick={handleTogglePopupShield}
             aria-pressed={popupShield}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 min-h-[40px] text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               popupShield
                 ? 'border-zinc-700 bg-zinc-100 text-zinc-950 hover:bg-white'
                 : 'border-zinc-800 bg-[#111114] text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
@@ -525,7 +525,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
             type="button"
             onClick={() => setShowAdBlockerPanel((v) => !v)}
             aria-expanded={showAdBlockerPanel}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 min-h-[40px] text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               showAdBlockerPanel
                 ? 'border-[#E11D48] bg-[#E11D48]/15 text-white'
                 : 'border-zinc-800 bg-[#111114] text-zinc-200 hover:border-zinc-700 hover:text-white'
@@ -540,7 +540,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
               href={embedUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-[#111114] px-3.5 py-2 text-xs font-medium text-zinc-200 hover:border-zinc-700 hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-[#111114] px-3.5 py-2 min-h-[40px] text-xs font-medium text-zinc-200 hover:border-zinc-700 hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
               <ExternalLink className="w-3.5 h-3.5" />
               Open stream directly
@@ -550,7 +550,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
           <button
             type="button"
             onClick={() => setTheaterWide((v) => !v)}
-            className="hidden lg:inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-[#111114] px-3.5 py-2 text-xs font-medium text-zinc-200 hover:border-zinc-700 hover:text-white transition-colors whitespace-nowrap shrink-0"
+            className="hidden lg:inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-[#111114] px-3.5 py-2 min-h-[40px] text-xs font-medium text-zinc-200 hover:border-zinc-700 hover:text-white transition-colors whitespace-nowrap shrink-0"
           >
             {theaterWide ? (
               <>
@@ -568,7 +568,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
           <button
             type="button"
             onClick={() => onToggleSave(enrichedMovie)}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 min-h-[40px] text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               saved
                 ? 'border-[#E11D48] bg-[#E11D48] text-white'
                 : 'border-zinc-800 bg-[#111114] text-zinc-200 hover:border-zinc-700 hover:text-white'
@@ -583,11 +583,11 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
       {/* Main Iframe Cinema Stage */}
       <section
         aria-label="Stream player"
-        className={`mx-auto px-4 sm:px-8 transition-all duration-200 ${
+        className={`mx-auto px-0 sm:px-8 transition-all duration-200 ${
           theaterWide ? 'max-w-[1440px]' : 'max-w-[1160px]'
         }`}
       >
-        <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-zinc-800 bg-black shadow-2xl">
+        <div className="relative aspect-video w-full overflow-hidden rounded-none sm:rounded-xl border-y sm:border border-zinc-800 bg-black shadow-2xl">
           {embedUrl ? (
             <iframe
               key={`${enrichedMovie.imdbId}-${
@@ -641,11 +641,11 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                       value={manualTmdbInput}
                       onChange={(e) => setManualTmdbInput(e.target.value)}
                       placeholder="Enter TMDB ID (e.g. 27205)"
-                      className="rounded-lg border border-zinc-800 bg-[#111114] px-3 py-2 text-xs text-white placeholder:text-zinc-500 focus:border-[#E11D48] focus:outline-none"
+                      className="rounded-lg border border-zinc-800 bg-[#111114] px-3 py-2 min-h-[40px] text-base sm:text-xs text-white placeholder:text-zinc-500 focus:border-[#E11D48] focus:outline-none"
                     />
                     <button
                       type="submit"
-                      className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-200 hover:text-white transition-colors"
+                      className="rounded-lg border border-zinc-700 bg-zinc-900 px-3.5 py-2 min-h-[40px] text-xs font-medium text-zinc-200 hover:text-white transition-colors"
                     >
                       Load
                     </button>
@@ -656,6 +656,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
           )}
         </div>
 
+        <div className="px-4 sm:px-0">
         {isNestedPreview && (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-[#111114] px-4 py-3 text-xs text-zinc-300">
             <span>
@@ -665,7 +666,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
               href={typeof window !== 'undefined' ? window.location.href : '/'}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-md bg-zinc-100 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-white transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-md bg-zinc-100 px-3 py-1.5 min-h-[36px] text-xs font-semibold text-zinc-950 hover:bg-white transition-colors whitespace-nowrap shrink-0"
             >
               <ExternalLink className="w-3.5 h-3.5" />
               Open app in new tab
@@ -674,15 +675,15 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
         )}
 
         {/* Source Switcher Strip */}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-          <span className="text-xs text-zinc-400">
+        <div className="mt-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          <span className="text-xs text-zinc-400 min-w-0 truncate">
             Active embed:{' '}
             <span className="font-mono text-zinc-300">
               {embedUrl || (resolvingDetails ? 'Resolving TMDB ID...' : 'Waiting for TMDB ID')}
             </span>
           </span>
-          <div className="flex items-center gap-2 flex-wrap">
-            <div className="flex items-center gap-1 p-1 rounded-lg bg-[#111114] border border-zinc-800/80 overflow-x-auto max-w-full">
+          <div className="flex items-center gap-2 w-full lg:w-auto">
+            <div className="flex items-center gap-1 p-1 rounded-lg bg-[#111114] border border-zinc-800/80 overflow-x-auto no-scrollbar max-w-full flex-1 lg:flex-initial">
               {sourcesList.map((source) => {
                 const active = source.id === activeSourceId;
                 return (
@@ -696,7 +697,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                           ? setTvSourceId(source.id)
                           : setMovieSourceId(source.id)
                     }
-                    className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
+                    className={`rounded-md px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
                       active ? 'bg-[#E11D48] text-white' : 'text-zinc-400 hover:text-zinc-200'
                     }`}
                   >
@@ -719,7 +720,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                     );
                   }
                 }}
-                className="rounded-lg border border-zinc-800 bg-[#111114] px-3 py-2 text-xs font-medium text-zinc-200 hover:border-zinc-700 hover:text-white transition-colors whitespace-nowrap shrink-0"
+                className="rounded-lg border border-zinc-800 bg-[#111114] px-3 py-2 min-h-[40px] text-xs font-medium text-zinc-200 hover:border-zinc-700 hover:text-white transition-colors whitespace-nowrap shrink-0"
               >
                 Next server
               </button>
@@ -819,7 +820,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                   type="button"
                   onClick={() => handleStepEpisode(-1)}
                   disabled={(isAnime || season <= 1) && episode <= 1}
-                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-[#070709] px-3 py-2 text-xs font-medium text-zinc-200 hover:border-zinc-700 disabled:opacity-40 transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-[#070709] px-3.5 py-2 min-h-[42px] text-xs font-medium text-zinc-200 hover:border-zinc-700 disabled:opacity-40 transition-colors whitespace-nowrap"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                   Prev Ep
@@ -827,7 +828,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                 <button
                   type="button"
                   onClick={() => handleStepEpisode(1)}
-                  className="inline-flex items-center gap-1 rounded-lg bg-[#E11D48] px-3 py-2 text-xs font-semibold text-white hover:bg-[#BE123C] transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#E11D48] px-3.5 py-2 min-h-[42px] text-xs font-semibold text-white hover:bg-[#BE123C] transition-colors whitespace-nowrap"
                 >
                   Next Ep
                   <ChevronRight className="w-3.5 h-3.5" />
@@ -838,7 +839,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
             {/* Season Tabs (TV) + Manual Episode Jump */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800/70 pt-4">
               {isTv ? (
-                <div className="flex items-center gap-1.5 overflow-x-auto max-w-full pb-1">
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full pb-1">
                   {seasonsList.map((sNum) => (
                     <button
                       key={sNum}
@@ -850,7 +851,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                         );
                         setEpisode(firstInSeason ? firstInSeason.episode : 1);
                       }}
-                      className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 tabular-nums ${
+                      className={`rounded-lg px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 text-xs font-medium transition-colors whitespace-nowrap shrink-0 tabular-nums ${
                         season === sNum
                           ? 'bg-zinc-100 text-zinc-950'
                           : 'bg-[#070709] text-zinc-400 border border-zinc-800 hover:text-white'
@@ -875,7 +876,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                       min={1}
                       value={season}
                       onChange={(e) => setSeason(Math.max(1, Number(e.target.value) || 1))}
-                      className="w-14 rounded-md border border-zinc-800 bg-[#070709] px-2 py-1 text-xs text-white tabular-nums focus:border-[#E11D48] focus:outline-none"
+                      className="w-14 rounded-md border border-zinc-800 bg-[#070709] px-2 py-1.5 text-base sm:text-xs text-white tabular-nums focus:border-[#E11D48] focus:outline-none"
                     />
                   </label>
                 )}
@@ -886,7 +887,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                     min={1}
                     value={episode}
                     onChange={(e) => setEpisode(Math.max(1, Number(e.target.value) || 1))}
-                    className="w-16 rounded-md border border-zinc-800 bg-[#070709] px-2 py-1 text-xs text-white tabular-nums focus:border-[#E11D48] focus:outline-none"
+                    className="w-16 rounded-md border border-zinc-800 bg-[#070709] px-2 py-1.5 text-base sm:text-xs text-white tabular-nums focus:border-[#E11D48] focus:outline-none"
                   />
                 </label>
               </div>
@@ -1050,7 +1051,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
           <h2 className="font-display text-xl font-semibold tracking-tight text-white mb-5">
             Recommended Next
           </h2>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-x-3.5 gap-y-6 sm:gap-5">
             {relatedItems.map((rel) => (
               <MoviePoster
                 key={rel.imdbId}
@@ -1061,6 +1062,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
               />
             ))}
           </div>
+        </div>
         </div>
       </section>
     </div>

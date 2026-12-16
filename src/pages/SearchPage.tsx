@@ -175,33 +175,32 @@ export const SearchPage: React.FC<SearchPageProps> = ({
   };
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 sm:px-8 py-10 pb-20">
+    <div className="mx-auto max-w-[1440px] px-4 sm:px-8 py-6 sm:py-10 pb-14 sm:pb-20">
       <header className="max-w-3xl">
-        <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-white">
+        <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-white">
           Search Movies, TV &amp; Anime
         </h1>
-        <p className="mt-2 text-sm sm:text-[15px] text-zinc-400">
+        <p className="mt-1.5 sm:mt-2 text-sm sm:text-[15px] text-zinc-400">
           Search across live web catalogs, AniList anime, TV series, languages, regions, or paste an IMDb ID.
         </p>
 
         {/* Search Input */}
-        <div className="relative mt-6">
+        <div className="relative mt-5 sm:mt-6">
           <SearchIcon className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-400" />
           <input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search movies, TV shows, anime (Attack on Titan, Solo Leveling), or IMDb ID..."
+            placeholder="Search movies, TV shows, anime, or IMDb ID..."
             aria-label="Search movies, TV shows, and anime"
-            autoFocus
-            className="w-full rounded-xl border border-zinc-800 bg-[#111114] pl-12 pr-12 py-3.5 text-sm sm:text-base text-white placeholder:text-zinc-500 focus:border-[#E11D48] focus:outline-none"
+            className="w-full rounded-xl border border-zinc-800 bg-[#111114] pl-12 pr-12 py-3.5 min-h-[48px] text-base text-white placeholder:text-zinc-500 focus:border-[#E11D48] focus:outline-none"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery('')}
               aria-label="Clear search"
-              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-white transition-colors"
+              className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex items-center justify-center min-w-[40px] min-h-[40px] rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-white transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
@@ -211,7 +210,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
 
       {/* Direct IMDb ID Match Banner */}
       {detectedImdbId && (
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-zinc-800 bg-[#111114] px-5 py-4">
+        <div className="mt-5 sm:mt-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-zinc-800 bg-[#111114] px-4 sm:px-5 py-4">
           <div>
             <p className="text-sm font-semibold text-white">
               Direct IMDb ID detected: <span className="font-mono text-zinc-300">{detectedImdbId}</span>
@@ -224,7 +223,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
             <button
               type="button"
               onClick={() => handleDirectImdbLaunch('movie')}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#E11D48] px-4 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-[#BE123C] transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-2 rounded-lg bg-[#E11D48] px-4 py-2 min-h-[42px] text-xs sm:text-sm font-semibold text-white hover:bg-[#BE123C] transition-colors whitespace-nowrap"
             >
               <Play className="w-3.5 h-3.5 fill-current" />
               Watch as Movie
@@ -232,7 +231,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
             <button
               type="button"
               onClick={() => handleDirectImdbLaunch('tv')}
-              className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-[#070709] px-4 py-2 text-xs sm:text-sm font-semibold text-zinc-100 hover:border-zinc-500 transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-[#070709] px-4 py-2 min-h-[42px] text-xs sm:text-sm font-semibold text-zinc-100 hover:border-zinc-500 transition-colors whitespace-nowrap"
             >
               <Play className="w-3.5 h-3.5 fill-current" />
               Watch as TV Show
@@ -243,16 +242,16 @@ export const SearchPage: React.FC<SearchPageProps> = ({
 
       {/* Initial State: Quick Searches & Popular Catalog */}
       {query.trim().length === 0 ? (
-        <div className="mt-8 space-y-10">
+        <div className="mt-7 sm:mt-8 space-y-8 sm:space-y-10">
           <div>
             <h2 className="text-xs font-medium text-zinc-400 mb-3">Popular searches</h2>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 sm:flex-wrap sm:overflow-visible">
               {SUGGESTED_QUERIES.map((term) => (
                 <button
                   key={term}
                   type="button"
                   onClick={() => setQuery(term)}
-                  className="rounded-lg border border-zinc-800 bg-[#111114] px-3.5 py-2 text-xs font-medium text-zinc-300 hover:border-zinc-700 hover:text-white transition-colors"
+                  className="rounded-lg border border-zinc-800 bg-[#111114] px-3.5 py-2 min-h-[40px] text-xs font-medium text-zinc-300 hover:border-zinc-700 hover:text-white transition-colors whitespace-nowrap shrink-0"
                 >
                   {term}
                 </button>
@@ -261,10 +260,10 @@ export const SearchPage: React.FC<SearchPageProps> = ({
           </div>
 
           <section aria-labelledby="quick-anime-heading">
-            <h2 id="quick-anime-heading" className="font-display text-xl font-semibold text-white mb-5">
+            <h2 id="quick-anime-heading" className="font-display text-xl font-semibold text-white mb-4 sm:mb-5">
               Popular Anime
             </h2>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-x-5 gap-y-8">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-x-3.5 gap-y-6 sm:gap-x-5 sm:gap-y-8">
               {CURATED_ANIME.slice(0, 5).map((anime) => (
                 <MoviePoster
                   key={anime.imdbId}
@@ -278,10 +277,10 @@ export const SearchPage: React.FC<SearchPageProps> = ({
           </section>
 
           <section aria-labelledby="quick-tv-heading">
-            <h2 id="quick-tv-heading" className="font-display text-xl font-semibold text-white mb-5">
+            <h2 id="quick-tv-heading" className="font-display text-xl font-semibold text-white mb-4 sm:mb-5">
               Popular TV Shows
             </h2>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-x-5 gap-y-8">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-x-3.5 gap-y-6 sm:gap-x-5 sm:gap-y-8">
               {CURATED_TV_SHOWS.slice(0, 5).map((show) => (
                 <MoviePoster
                   key={show.imdbId}
@@ -295,10 +294,10 @@ export const SearchPage: React.FC<SearchPageProps> = ({
           </section>
 
           <section aria-labelledby="quick-pick-heading">
-            <h2 id="quick-pick-heading" className="font-display text-xl font-semibold text-white mb-5">
+            <h2 id="quick-pick-heading" className="font-display text-xl font-semibold text-white mb-4 sm:mb-5">
               Top Rated Movies
             </h2>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-x-5 gap-y-8">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-x-3.5 gap-y-6 sm:gap-x-5 sm:gap-y-8">
               {CURATED_MOVIES.slice(0, 10).map((movie) => (
                 <MoviePoster
                   key={movie.imdbId}
@@ -312,20 +311,20 @@ export const SearchPage: React.FC<SearchPageProps> = ({
           </section>
         </div>
       ) : (
-        <div className="mt-8">
-          <div className="flex flex-wrap items-center justify-between gap-4 mb-5">
-            <div className="flex items-center gap-4">
-              <h2 className="font-display text-lg font-semibold text-white">
+        <div className="mt-6 sm:mt-8">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 mb-5">
+            <div className="flex items-center gap-3 min-w-0">
+              <h2 className="font-display text-lg font-semibold text-white truncate">
                 {isSearching ? 'Searching web catalogs...' : `Results for "${query.trim()}"`}
               </h2>
               {!isSearching && (
-                <span className="text-xs text-zinc-400 tabular-nums">
+                <span className="text-xs text-zinc-400 tabular-nums shrink-0">
                   {combinedResults.length} {combinedResults.length === 1 ? 'result' : 'results'}
                 </span>
               )}
             </div>
 
-            <div className="flex items-center gap-1 p-1 rounded-lg bg-[#111114] border border-zinc-800/80">
+            <div className="flex items-center gap-1 p-1 rounded-lg bg-[#111114] border border-zinc-800/80 overflow-x-auto no-scrollbar max-w-full w-fit">
               {(
                 [
                   { id: 'all', label: 'All' },
@@ -338,7 +337,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setTypeFilter(tab.id)}
-                  className={`rounded-md px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+                  className={`rounded-md px-3 py-1.5 min-h-[36px] sm:min-h-0 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                     typeFilter === tab.id
                       ? 'bg-[#E11D48] text-white'
                       : 'text-zinc-400 hover:text-zinc-200'
@@ -351,7 +350,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
           </div>
 
           {isSearching && combinedResults.length === 0 ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5 sm:gap-5">
               {Array.from({ length: 5 }).map((_, idx) => (
                 <div key={idx} className="space-y-2.5 animate-pulse">
                   <div className="aspect-[3/4] w-full rounded-xl bg-zinc-900 border border-zinc-800/60" />
@@ -361,7 +360,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
               ))}
             </div>
           ) : combinedResults.length > 0 ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-x-5 gap-y-8">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-x-3.5 gap-y-6 sm:gap-x-5 sm:gap-y-8">
               {combinedResults.map((movie) => (
                 <MoviePoster
                   key={movie.imdbId}

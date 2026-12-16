@@ -137,10 +137,10 @@ export const MoviePoster: React.FC<MoviePosterProps> = ({
             onToggleSave(movie);
           }}
           aria-label={isSaved ? `Remove ${movie.title} from watchlist` : `Save ${movie.title} to watchlist`}
-          className={`absolute top-2.5 right-2.5 inline-flex items-center justify-center w-9 h-9 rounded-lg border transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48] ${
+          className={`absolute top-2 right-2 inline-flex items-center justify-center w-11 h-11 md:w-9 md:h-9 rounded-lg border transition-colors duration-150 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48] ${
             isSaved
               ? 'bg-[#E11D48] border-[#E11D48] text-white'
-              : 'bg-black/70 border-white/15 text-zinc-200 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-black/90'
+              : 'bg-black/75 border-white/15 text-zinc-200 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 hover:bg-black/90'
           }`}
         >
           <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`} />

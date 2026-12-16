@@ -185,7 +185,7 @@ export default function App() {
         )}
       </main>
 
-      <footer className="border-t border-zinc-800/80 bg-[#070709]">
+      <footer className="border-t border-zinc-800/80 bg-[#070709] pb-16 md:pb-0">
         <div className="mx-auto max-w-[1440px] px-4 sm:px-8 py-6 flex flex-wrap items-center justify-between gap-4 text-xs text-zinc-500">
           <div className="inline-flex items-center gap-2 text-zinc-400">
             <LogoMark className="w-5 h-5 shrink-0" />

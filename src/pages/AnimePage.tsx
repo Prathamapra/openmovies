@@ -91,19 +91,19 @@ export const AnimePage: React.FC<AnimePageProps> = ({
   };
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 sm:px-8 py-10 pb-20">
-      <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-zinc-800/80 pb-6">
+    <div className="mx-auto max-w-[1440px] px-4 sm:px-8 py-6 sm:py-10 pb-14 sm:pb-20">
+      <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-zinc-800/80 pb-5 sm:pb-6">
         <div>
-          <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-white">
+          <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-white">
             Anime
           </h1>
-          <p className="mt-2 max-w-2xl text-sm sm:text-[15px] text-zinc-400">
+          <p className="mt-1.5 sm:mt-2 max-w-2xl text-sm sm:text-[15px] text-zinc-400">
             Watch trending, currently airing, and top-rated anime series and films powered by AniList IDs.
           </p>
         </div>
 
         {/* Feed Selector */}
-        <div className="flex items-center gap-1 p-1 rounded-lg bg-[#111114] border border-zinc-800/80 overflow-x-auto max-w-full shrink-0">
+        <div className="flex items-center gap-1 p-1 rounded-lg bg-[#111114] border border-zinc-800/80 overflow-x-auto no-scrollbar max-w-full shrink-0">
           {ANIME_FEEDS.map((tab) => {
             const active = selectedFeed === tab.id;
             return (
@@ -111,7 +111,7 @@ export const AnimePage: React.FC<AnimePageProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setSelectedFeed(tab.id)}
-                className={`rounded-md px-3.5 py-1.5 text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
+                className={`rounded-md px-3.5 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
                   active ? 'bg-[#E11D48] text-white' : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
@@ -123,8 +123,8 @@ export const AnimePage: React.FC<AnimePageProps> = ({
       </header>
 
       {/* Search & Genre Toolbar */}
-      <div className="mt-6 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="mt-5 sm:mt-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
           <div className="relative flex-1 max-w-md">
             <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
             <input
@@ -133,16 +133,16 @@ export const AnimePage: React.FC<AnimePageProps> = ({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search anime titles (Attack on Titan, Solo Leveling)..."
               aria-label="Search anime"
-              className="w-full rounded-lg border border-zinc-800 bg-[#111114] pl-10 pr-10 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-[#E11D48] focus:outline-none"
+              className="w-full rounded-lg border border-zinc-800 bg-[#111114] pl-10 pr-11 py-2.5 min-h-[44px] text-base sm:text-sm text-white placeholder:text-zinc-500 focus:border-[#E11D48] focus:outline-none"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Clear anime search"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white transition-colors"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex items-center justify-center min-w-[38px] min-h-[38px] rounded-md p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white transition-colors"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-4 h-4" />
               </button>
             )}
           </div>
@@ -155,7 +155,7 @@ export const AnimePage: React.FC<AnimePageProps> = ({
         </div>
 
         {/* Genre Tabs */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-2 border-b border-zinc-800/80" role="tablist" aria-label="Filter anime by genre">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-2 border-b border-zinc-800/80" role="tablist" aria-label="Filter anime by genre">
           {ANIME_GENRES.map((genre) => {
             const active = selectedGenre === genre;
             return (
@@ -165,7 +165,7 @@ export const AnimePage: React.FC<AnimePageProps> = ({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setSelectedGenre(genre)}
-                className={`rounded-lg px-3.5 py-2 text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
+                className={`rounded-lg px-3.5 py-2 min-h-[38px] sm:min-h-0 text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
                   active
                     ? 'bg-zinc-100 text-zinc-950'
                     : 'bg-[#111114] text-zinc-400 border border-zinc-800/80 hover:text-zinc-100 hover:border-zinc-700'
@@ -180,7 +180,7 @@ export const AnimePage: React.FC<AnimePageProps> = ({
 
       {/* Results Grid */}
       {loading && fallbackMatches.length === 0 ? (
-        <div className="mt-8 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-5">
+        <div className="mt-6 sm:mt-8 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5 sm:gap-5">
           {Array.from({ length: 10 }).map((_, i) => (
             <div key={i} className="space-y-2.5 animate-pulse">
               <div className="aspect-[3/4] w-full rounded-xl bg-zinc-900 border border-zinc-800/60" />
@@ -190,7 +190,7 @@ export const AnimePage: React.FC<AnimePageProps> = ({
           ))}
         </div>
       ) : fallbackMatches.length > 0 ? (
-        <div className="mt-8 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-x-5 gap-y-8">
+        <div className="mt-6 sm:mt-8 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-x-3.5 gap-y-6 sm:gap-x-5 sm:gap-y-8">
           {fallbackMatches.map((item) => (
             <MoviePoster
               key={item.imdbId}
@@ -202,7 +202,7 @@ export const AnimePage: React.FC<AnimePageProps> = ({
           ))}
         </div>
       ) : (
-        <div className="mt-16 flex flex-col items-center justify-center rounded-xl border border-zinc-800/80 bg-[#111114] px-6 py-16 text-center">
+        <div className="mt-12 sm:mt-16 flex flex-col items-center justify-center rounded-xl border border-zinc-800/80 bg-[#111114] px-6 py-14 sm:py-16 text-center">
           <h2 className="font-display text-xl font-semibold text-white">No anime match your filters</h2>
           <p className="mt-2 max-w-md text-sm text-zinc-400">
             Try switching to All genres or clearing your search query, or use Stream ID to open any AniList ID directly.
@@ -210,7 +210,7 @@ export const AnimePage: React.FC<AnimePageProps> = ({
           <button
             type="button"
             onClick={resetFilters}
-            className="mt-5 rounded-lg bg-[#E11D48] px-4 py-2 text-sm font-semibold text-white hover:bg-[#BE123C] transition-colors"
+            className="mt-5 rounded-lg bg-[#E11D48] px-5 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#BE123C] transition-colors"
           >
             Reset filters
           </button>
