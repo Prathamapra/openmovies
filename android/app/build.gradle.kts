@@ -3,8 +3,8 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val configuredAppUrl = (System.getenv("OPENMOVIES_APP_URL") ?: "https://openmovies.workers.dev")
-    .trim()
+val envAppUrl = System.getenv("OPENMOVIES_APP_URL")?.trim()
+val configuredAppUrl = (if (!envAppUrl.isNullOrBlank()) envAppUrl else "https://openmovies.thamapra.workers.dev")
     .trimEnd('/')
 
 android {
@@ -16,7 +16,7 @@ android {
         minSdk = 24
         targetSdk = 35
         versionCode = 1
-        versionName = "1.0.0"
+        versionName = "1.0.1"
 
         buildConfigField("String", "APP_URL", "\"${configuredAppUrl.replace("\"", "\\\"")}\"")
         manifestPlaceholders["usesCleartext"] = configuredAppUrl.startsWith("http://").toString()
@@ -40,13 +40,9 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = true
+            isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("release")
                 ?: signingConfigs.getByName("debug")
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
-            )
         }
     }
 

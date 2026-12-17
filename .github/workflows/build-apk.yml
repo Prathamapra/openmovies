@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       app_url:
-        description: "Your deployed Open Movies URL (leave empty to use default)"
+        description: "Your deployed Open Movies URL"
         required: false
-        default: ""
+        default: "https://openmovies.thamapra.workers.dev"
       publish_release:
         description: "Also publish as a GitHub Release attachment"
         type: boolean

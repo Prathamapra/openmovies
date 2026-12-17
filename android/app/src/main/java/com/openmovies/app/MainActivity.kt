@@ -4,22 +4,33 @@ import android.annotation.SuppressLint
 import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
 import android.os.Message
+import android.text.InputType
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.URLUtil
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
@@ -32,11 +43,47 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var rootContainer: FrameLayout
     private lateinit var webView: WebView
+    private lateinit var progressBar: ProgressBar
+    private lateinit var setupOverlay: LinearLayout
+    private lateinit var statusTitleView: TextView
+    private lateinit var statusDetailView: TextView
+    private lateinit var urlInputView: EditText
+
     private var fullscreenContainer: FrameLayout? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
 
-    private val appUrl = BuildConfig.APP_URL
-    private val appHost: String? by lazy { Uri.parse(appUrl).host }
+    private var activeAppUrl: String = ""
+    private val activeAppHost: String?
+        get() = try {
+            Uri.parse(activeAppUrl).host
+        } catch (_: Exception) {
+            null
+        }
+
+    companion object {
+        private const val PREFS_NAME = "openmovies_prefs"
+        private const val KEY_SITE_URL = "site_url"
+        private const val DEFAULT_URL = "https://openmovies.thamapra.workers.dev"
+    }
+
+    private fun dp(value: Int): Int =
+        TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            value.toFloat(),
+            resources.displayMetrics
+        ).toInt()
+
+    private fun normalizeUrl(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ""
+        return if (trimmed.startsWith("http://", ignoreCase = true) ||
+            trimmed.startsWith("https://", ignoreCase = true)
+        ) {
+            trimmed
+        } else {
+            "https://$trimmed"
+        }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,6 +97,17 @@ class MainActivity : AppCompatActivity() {
             isAppearanceLightNavigationBars = false
         }
 
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val savedUrl = prefs.getString(KEY_SITE_URL, null)?.trim().orEmpty()
+        val compiledUrl = BuildConfig.APP_URL.trim()
+        activeAppUrl = normalizeUrl(
+            when {
+                savedUrl.isNotEmpty() -> savedUrl
+                compiledUrl.isNotEmpty() -> compiledUrl
+                else -> DEFAULT_URL
+            }
+        )
+
         rootContainer = FrameLayout(this).apply {
             setBackgroundColor(Color.parseColor("#070709"))
             layoutParams = ViewGroup.LayoutParams(
@@ -58,21 +116,42 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
+        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
+
         webView = WebView(this).apply {
             setBackgroundColor(Color.parseColor("#070709"))
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
         }
 
-        ViewCompat.setOnApplyWindowInsetsListener(webView) { view, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            insets
+        progressBar = ProgressBar(
+            this,
+            null,
+            android.R.attr.progressBarStyleHorizontal
+        ).apply {
+            max = 100
+            progressTintList = ColorStateList.valueOf(Color.parseColor("#E11D48"))
+            progressBackgroundTintList = ColorStateList.valueOf(Color.parseColor("#18181B"))
+            visibility = View.GONE
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                dp(3),
+                Gravity.TOP
+            )
         }
 
+        setupOverlay = buildSetupOverlay()
+
         rootContainer.addView(webView)
+        rootContainer.addView(progressBar)
+        rootContainer.addView(setupOverlay)
         setContentView(rootContainer)
 
         configureWebView()
@@ -80,9 +159,130 @@ class MainActivity : AppCompatActivity() {
 
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState)
+        } else if (activeAppUrl.isBlank()) {
+            showSetupOverlay(
+                title = "Connect Open Movies",
+                detail = "Enter your deployed Open Movies website URL below to start streaming with ad & popup blocking enabled."
+            )
         } else {
-            webView.loadUrl(appUrl)
+            loadActiveSite()
         }
+    }
+
+    private fun buildSetupOverlay(): LinearLayout {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.parseColor("#070709"))
+            setPadding(dp(24), dp(24), dp(24), dp(24))
+            visibility = View.GONE
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(20), dp(20), dp(20))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#111114"))
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(1), Color.parseColor("#27272A"))
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        statusTitleView = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            text = "Connect Open Movies"
+        }
+
+        statusDetailView = TextView(this).apply {
+            setTextColor(Color.parseColor("#A1A1AA"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setPadding(0, dp(8), 0, dp(16))
+        }
+
+        urlInputView = EditText(this).apply {
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#71717A"))
+            hint = "https://your-site.workers.dev"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setSingleLine(true)
+            setText(activeAppUrl)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#070709"))
+                cornerRadius = dp(10).toFloat()
+                setStroke(dp(1), Color.parseColor("#3F3F46"))
+            }
+        }
+
+        val actionsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(14), 0, 0)
+        }
+
+        val loadBtn = Button(this).apply {
+            text = "Open Site"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#E11D48"))
+                cornerRadius = dp(10).toFloat()
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                0,
+                dp(44),
+                1f
+            )
+            setOnClickListener {
+                val entered = normalizeUrl(urlInputView.text?.toString().orEmpty())
+                if (entered.isBlank()) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Enter a valid https:// URL",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    return@setOnClickListener
+                }
+                activeAppUrl = entered
+                getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString(KEY_SITE_URL, entered)
+                    .apply()
+                loadActiveSite()
+            }
+        }
+
+        actionsRow.addView(loadBtn)
+        card.addView(statusTitleView)
+        card.addView(statusDetailView)
+        card.addView(urlInputView)
+        card.addView(actionsRow)
+        container.addView(card)
+        return container
+    }
+
+    private fun showSetupOverlay(title: String, detail: String) {
+        statusTitleView.text = title
+        statusDetailView.text = detail
+        urlInputView.setText(activeAppUrl)
+        setupOverlay.visibility = View.VISIBLE
+        progressBar.visibility = View.GONE
+    }
+
+    private fun loadActiveSite() {
+        setupOverlay.visibility = View.GONE
+        progressBar.progress = 10
+        progressBar.visibility = View.VISIBLE
+        webView.loadUrl(activeAppUrl)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -93,6 +293,7 @@ class MainActivity : AppCompatActivity() {
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
+            databaseEnabled = true
             mediaPlaybackRequiresUserGesture = false
             setSupportMultipleWindows(false)
             javaScriptCanOpenWindowsAutomatically = false
@@ -126,7 +327,6 @@ class MainActivity : AppCompatActivity() {
                 val scheme = uri.scheme?.lowercase() ?: ""
 
                 if (scheme != "http" && scheme != "https") {
-                    // Block ad app-store/intent hijacks
                     return true
                 }
 
@@ -135,7 +335,8 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 if (request.isForMainFrame) {
-                    if (AdBlocker.isAllowedMainFrameHost(uri.host, appHost)) {
+                    val host = uri.host
+                    if (AdBlocker.isAllowedMainFrameHost(host, activeAppHost) || request.isRedirect) {
                         return false
                     }
                     if (AdBlocker.isDownloadOrPortalUrl(uri)) {
@@ -151,11 +352,38 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
+                progressBar.visibility = View.GONE
                 view?.evaluateJavascript(AdBlocker.POPUP_GUARD_JS, null)
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame == true) {
+                    val desc = error?.description?.toString().orEmpty().ifBlank { "Connection failed" }
+                    showSetupOverlay(
+                        title = "Unable to load site",
+                        detail = "Could not load $activeAppUrl ($desc). Confirm your Open Movies URL below and tap Open Site."
+                    )
+                }
             }
         }
 
         webView.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                super.onProgressChanged(view, newProgress)
+                if (setupOverlay.visibility == View.VISIBLE) return
+                if (newProgress in 1..99) {
+                    progressBar.visibility = View.VISIBLE
+                    progressBar.progress = newProgress
+                } else if (newProgress >= 100) {
+                    progressBar.visibility = View.GONE
+                }
+            }
+
             override fun onCreateWindow(
                 view: WebView?,
                 isDialog: Boolean,

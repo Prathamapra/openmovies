@@ -1,6 +1,6 @@
 # Open Movies — Android Kotlin App (Built-in Ad & Popup Blocker)
 
-Pre-configured for: `https://openmovies.workers.dev`
+Pre-configured for: `https://openmovies.thamapra.workers.dev`
 
 ## Why it stops popups without iframe sandboxing
 1. `WebViewClient.shouldInterceptRequest` blocks 50+ popunder, ad, and tracker domains before they load.
