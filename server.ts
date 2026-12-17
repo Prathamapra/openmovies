@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { fetchAnimeById, fetchAnimeCatalog } from './api/_anime';
+import { buildAdGuardDnsMobileConfig } from './api/dns-profile';
 import {
   fetchImdbSuggestions,
   fetchLiveCatalog,
@@ -245,6 +246,17 @@ app.get('/api/imdb/:id', async (c) => {
   } catch {
     return c.json({ movie: null });
   }
+});
+
+app.get('/api/dns-profile.mobileconfig', (c) => {
+  return new Response(buildAdGuardDnsMobileConfig(), {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/x-apple-aspen-config; charset=utf-8',
+      'Content-Disposition': 'attachment; filename="OpenMovies-AdGuard-DNS.mobileconfig"',
+      'Cache-Control': 'public, max-age=86400',
+    },
+  });
 });
 
 export default app;

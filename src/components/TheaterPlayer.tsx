@@ -18,7 +18,11 @@ import {
 import { CURATED_ANIME, CURATED_MOVIES, CURATED_TV_SHOWS } from '../data/movies';
 import { EpisodeInfo, Movie } from '../types/movie';
 import { MoviePoster } from './MoviePoster';
-import { fetchAnimeByIdClient } from '../utils/anilistClient';
+import {
+  AnimeTmdbMapping,
+  fetchAnimeByIdClient,
+  fetchAnimeMappingClient,
+} from '../utils/anilistClient';
 
 interface TheaterPlayerProps {
   movie: Movie;
@@ -40,6 +44,7 @@ interface MovieStreamSource {
   id: string;
   label: string;
   requiresTmdb?: boolean;
+  requiresUnsandboxed?: boolean;
   getUrl: (ids: { imdbId: string; tmdbId?: string; title?: string; poster?: string }) => string | null;
 }
 
@@ -47,6 +52,7 @@ interface TvStreamSource {
   id: string;
   label: string;
   requiresTmdb?: boolean;
+  requiresUnsandboxed?: boolean;
   getUrl: (
     ids: { imdbId: string; tmdbId?: string; title?: string; poster?: string },
     season: number,
@@ -57,10 +63,15 @@ interface TvStreamSource {
 interface AnimeStreamSource {
   id: string;
   label: string;
+  requiresUnsandboxed?: boolean;
   getUrl: (anilistId: string, episode: number, opts?: VidriftBuildOpts) => string;
 }
 
+type ShieldMode = 'smart' | 'strict' | 'off';
+
 const VIDRIFT_ORIGIN = 'https://embed.vidrift.net';
+const ADGUARD_DOH_URL = 'https://dns.adguard-dns.com/dns-query';
+const ADGUARD_DOT_HOST = 'dns.adguard-dns.com';
 
 const pickImdbOrTmdb = (imdbId: string, tmdbId?: string): string | null => {
   if (/^tt\d+$/i.test(imdbId)) return imdbId;
@@ -102,6 +113,7 @@ const MOVIE_STREAM_SOURCES: MovieStreamSource[] = [
     id: 'vidrift-movie',
     label: 'Server 1 · Vidrift',
     requiresTmdb: true,
+    requiresUnsandboxed: true,
     getUrl: ({ tmdbId, title, poster }) =>
       tmdbId ? buildVidriftUrl(`movie/${encodeURIComponent(tmdbId)}`, { title, poster }) : null,
   },
@@ -127,6 +139,7 @@ const MOVIE_STREAM_SOURCES: MovieStreamSource[] = [
   {
     id: '2embed',
     label: 'Server 4 · 2Embed',
+    requiresUnsandboxed: true,
     getUrl: ({ imdbId, tmdbId }) => {
       const id = pickImdbOrTmdb(imdbId, tmdbId);
       return id ? `https://www.2embed.cc/embed/${encodeURIComponent(id)}` : null;
@@ -135,6 +148,7 @@ const MOVIE_STREAM_SOURCES: MovieStreamSource[] = [
   {
     id: 'vidsrc-mov',
     label: 'Server 5 · VidSrc.mov',
+    requiresUnsandboxed: true,
     getUrl: ({ imdbId, tmdbId }) => {
       const id = pickImdbOrTmdb(imdbId, tmdbId);
       return id ? `https://vidsrc.mov/embed/movie/${encodeURIComponent(id)}` : null;
@@ -143,6 +157,7 @@ const MOVIE_STREAM_SOURCES: MovieStreamSource[] = [
   {
     id: 'vidsrc-buzz',
     label: 'Server 6 · VidSrc.buzz',
+    requiresUnsandboxed: true,
     getUrl: ({ imdbId, tmdbId }) => {
       const id = pickImdbOrTmdb(imdbId, tmdbId);
       return id ? `https://vidsrc.buzz/embed/movie/${encodeURIComponent(id)}` : null;
@@ -151,6 +166,7 @@ const MOVIE_STREAM_SOURCES: MovieStreamSource[] = [
   {
     id: '111movies',
     label: 'Server 7 · 111Movies',
+    requiresUnsandboxed: true,
     getUrl: ({ imdbId, tmdbId }) => {
       const id = pickImdbOrTmdb(imdbId, tmdbId);
       return id ? `https://111movies.net/movie/${encodeURIComponent(id)}` : null;
@@ -163,6 +179,7 @@ const TV_STREAM_SOURCES: TvStreamSource[] = [
     id: 'vidrift-tv',
     label: 'Server 1 · Vidrift',
     requiresTmdb: true,
+    requiresUnsandboxed: true,
     getUrl: ({ tmdbId, title, poster }, s, e) =>
       tmdbId
         ? buildVidriftUrl(`tv/${encodeURIComponent(tmdbId)}/${s}/${e}`, { title, poster })
@@ -190,6 +207,7 @@ const TV_STREAM_SOURCES: TvStreamSource[] = [
   {
     id: '111movies-tv',
     label: 'Server 4 · 111Movies',
+    requiresUnsandboxed: true,
     getUrl: ({ imdbId, tmdbId }, s, e) => {
       const id = pickImdbOrTmdb(imdbId, tmdbId);
       return id ? `https://111movies.net/tv/${encodeURIComponent(id)}/${s}/${e}` : null;
@@ -198,6 +216,7 @@ const TV_STREAM_SOURCES: TvStreamSource[] = [
   {
     id: 'vidsrc-mov-tv',
     label: 'Server 5 · VidSrc.mov',
+    requiresUnsandboxed: true,
     getUrl: ({ imdbId, tmdbId }, s, e) => {
       const id = pickImdbOrTmdb(imdbId, tmdbId);
       return id ? `https://vidsrc.mov/embed/tv/${encodeURIComponent(id)}/${s}/${e}` : null;
@@ -206,6 +225,7 @@ const TV_STREAM_SOURCES: TvStreamSource[] = [
   {
     id: 'vidsrc-buzz-tv',
     label: 'Server 6 · VidSrc.buzz',
+    requiresUnsandboxed: true,
     getUrl: ({ imdbId, tmdbId }, s, e) => {
       const id = pickImdbOrTmdb(imdbId, tmdbId);
       return id ? `https://vidsrc.buzz/embed/tv/${encodeURIComponent(id)}/${s}/${e}` : null;
@@ -214,6 +234,7 @@ const TV_STREAM_SOURCES: TvStreamSource[] = [
   {
     id: '2embed-tv',
     label: 'Server 7 · 2Embed',
+    requiresUnsandboxed: true,
     getUrl: ({ imdbId, tmdbId }, s, e) => {
       const id = pickImdbOrTmdb(imdbId, tmdbId);
       return id ? `https://www.2embed.cc/embedtv/${encodeURIComponent(id)}&s=${s}&e=${e}` : null;
@@ -225,6 +246,7 @@ const ANIME_STREAM_SOURCES: AnimeStreamSource[] = [
   {
     id: 'vidrift-anime',
     label: 'Server 1 · Vidrift',
+    requiresUnsandboxed: true,
     getUrl: (anilistId, episode, opts) =>
       buildVidriftUrl(`anilist/${encodeURIComponent(anilistId)}/${episode}`, opts),
   },
@@ -246,19 +268,26 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
   const [enrichedMovie, setEnrichedMovie] = useState<Movie>(movie);
   const [resolvingDetails, setResolvingDetails] = useState(false);
   const [manualTmdbInput, setManualTmdbInput] = useState('');
-  const [popupShield, setPopupShield] = useState<boolean>(() => {
+  const [shieldMode, setShieldMode] = useState<ShieldMode>(() => {
     try {
-      const stored = localStorage.getItem('openmovies_popup_shield');
-      return stored === null ? true : stored === 'true';
+      const storedMode = localStorage.getItem('openmovies_shield_mode');
+      if (storedMode === 'smart' || storedMode === 'strict' || storedMode === 'off') {
+        return storedMode;
+      }
+      const legacy = localStorage.getItem('openmovies_popup_shield');
+      if (legacy === 'false') return 'off';
+      return 'smart';
     } catch {
-      return true;
+      return 'smart';
     }
   });
   const [showAdBlockerPanel, setShowAdBlockerPanel] = useState(false);
   const [showDownloadPanel, setShowDownloadPanel] = useState(false);
   const [showStreamripEmbed, setShowStreamripEmbed] = useState(false);
   const [blockedPopupsCount, setBlockedPopupsCount] = useState(0);
-  const [copiedDns, setCopiedDns] = useState(false);
+  const [escapedTabsCount, setEscapedTabsCount] = useState(0);
+  const [popupNoticeDismissed, setPopupNoticeDismissed] = useState(false);
+  const [copiedDns, setCopiedDns] = useState<'doh' | 'dot' | null>(null);
 
   const isAnime = enrichedMovie.mediaType === 'anime';
   const isTv = enrichedMovie.mediaType === 'tv';
@@ -272,6 +301,13 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
     null
   );
   const [animeDub, setAnimeDub] = useState<boolean>(false);
+  const [animeTmdbMapping, setAnimeTmdbMapping] = useState<AnimeTmdbMapping | null>(null);
+  const [vidriftResolvedTarget, setVidriftResolvedTarget] = useState<{
+    tmdbId: string;
+    mediaType: 'movie' | 'tv';
+    season?: number;
+    episode?: number;
+  } | null>(null);
   const [playerFillActive, setPlayerFillActive] = useState<boolean>(false);
   const playerBoxRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -281,6 +317,8 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
     setSeason(initialSeason);
     setEpisode(initialEpisode);
     setSyncedEpisode(null);
+    setAnimeTmdbMapping(null);
+    setVidriftResolvedTarget(null);
     setPlayerFillActive(false);
     setShowStreamripEmbed(false);
     setManualTmdbInput('');
@@ -289,11 +327,25 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
 
     if (isItemAnime) {
       const alId = movie.anilistId || movie.imdbId.replace(/^al-/i, '');
-      const needsAnime = !movie.synopsis || !movie.episodes?.length || !movie.totalEpisodes;
-      if (!needsAnime || !/^\d+$/.test(alId)) return;
+      if (!/^\d+$/.test(alId)) return;
 
       const controller = new AbortController();
       let cancelled = false;
+
+      fetchAnimeMappingClient(alId, controller.signal).then((mapping) => {
+        if (mapping && !cancelled && !controller.signal.aborted) {
+          setAnimeTmdbMapping(mapping);
+        }
+      });
+
+      const needsAnime = !movie.synopsis || !movie.episodes?.length || !movie.totalEpisodes;
+      if (!needsAnime) {
+        return () => {
+          cancelled = true;
+          controller.abort();
+        };
+      }
+
       setResolvingDetails(true);
       (async () => {
         try {
@@ -405,6 +457,10 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
   }, [movie, initialSeason, initialEpisode]);
 
   useEffect(() => {
+    setVidriftResolvedTarget(null);
+  }, [season, episode]);
+
+  useEffect(() => {
     try {
       setIsNestedPreview(window.self !== window.top);
     } catch {
@@ -414,14 +470,14 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
 
   useEffect(() => {
     try {
-      localStorage.setItem('openmovies_popup_shield', String(popupShield));
+      localStorage.setItem('openmovies_shield_mode', shieldMode);
     } catch {
       // Ignore storage errors
     }
-  }, [popupShield]);
+  }, [shieldMode]);
 
   useEffect(() => {
-    if (!popupShield) return;
+    if (shieldMode === 'off') return;
     const originalOpen = window.open;
     window.open = (() => {
       setBlockedPopupsCount((c) => c + 1);
@@ -430,7 +486,28 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
     return () => {
       window.open = originalOpen;
     };
-  }, [popupShield]);
+  }, [shieldMode]);
+
+  useEffect(() => {
+    if (shieldMode === 'off') return;
+    const handleBlur = () => {
+      if (document.activeElement === iframeRef.current) {
+        setTimeout(() => {
+          if (document.hidden) {
+            setEscapedTabsCount((c) => c + 1);
+            setPopupNoticeDismissed(false);
+            try {
+              window.focus();
+            } catch {
+              // Ignore browser focus restriction
+            }
+          }
+        }, 120);
+      }
+    };
+    window.addEventListener('blur', handleBlur);
+    return () => window.removeEventListener('blur', handleBlur);
+  }, [shieldMode]);
 
   const seasonsList = useMemo(() => {
     const eps = enrichedMovie.episodes || [];
@@ -524,15 +601,48 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
           poster: embedPoster,
         });
 
-  const streamripUrl: string | null = isAnime
-    ? /^\d+$/.test(resolvedAnilistId)
-      ? `https://streamrip.fun/anime/${encodeURIComponent(resolvedAnilistId)}/${displayEpisode}`
-      : null
-    : enrichedMovie.tmdbId
-      ? isTv
-        ? `https://streamrip.fun/tv/${encodeURIComponent(enrichedMovie.tmdbId)}/${displaySeason}/${displayEpisode}`
-        : `https://streamrip.fun/movie/${encodeURIComponent(enrichedMovie.tmdbId)}`
-      : null;
+  const streamripUrl: string | null = useMemo(() => {
+    if (isAnime) {
+      if (vidriftResolvedTarget?.tmdbId) {
+        if (vidriftResolvedTarget.mediaType === 'movie') {
+          return `https://streamrip.fun/movie/${encodeURIComponent(vidriftResolvedTarget.tmdbId)}`;
+        }
+        const s = vidriftResolvedTarget.season || 1;
+        const ep = vidriftResolvedTarget.episode || displayEpisode;
+        return `https://streamrip.fun/tv/${encodeURIComponent(vidriftResolvedTarget.tmdbId)}/${s}/${ep}`;
+      }
+      if (animeTmdbMapping?.tmdbId) {
+        if (animeTmdbMapping.mediaType === 'movie') {
+          return `https://streamrip.fun/movie/${encodeURIComponent(animeTmdbMapping.tmdbId)}`;
+        }
+        const mappedEp = animeTmdbMapping.episodes[displayEpisode] || {
+          season: 1,
+          episode: displayEpisode,
+        };
+        return `https://streamrip.fun/tv/${encodeURIComponent(animeTmdbMapping.tmdbId)}/${mappedEp.season}/${mappedEp.episode}`;
+      }
+      if (enrichedMovie.tmdbId) {
+        return `https://streamrip.fun/tv/${encodeURIComponent(enrichedMovie.tmdbId)}/1/${displayEpisode}`;
+      }
+      return /^\d+$/.test(resolvedAnilistId)
+        ? `https://streamrip.fun/anime/${encodeURIComponent(resolvedAnilistId)}/${displayEpisode}`
+        : null;
+    }
+
+    if (!enrichedMovie.tmdbId) return null;
+    return isTv
+      ? `https://streamrip.fun/tv/${encodeURIComponent(enrichedMovie.tmdbId)}/${displaySeason}/${displayEpisode}`
+      : `https://streamrip.fun/movie/${encodeURIComponent(enrichedMovie.tmdbId)}`;
+  }, [
+    isAnime,
+    isTv,
+    vidriftResolvedTarget,
+    animeTmdbMapping,
+    enrichedMovie.tmdbId,
+    resolvedAnilistId,
+    displaySeason,
+    displayEpisode,
+  ]);
 
   const progressStorageKey = useMemo(() => {
     if (isAnime) {
@@ -570,6 +680,19 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
     const handleMessage = (e: MessageEvent) => {
       if (e.origin !== VIDRIFT_ORIGIN || !e.data || typeof e.data !== 'object') return;
       const data = e.data as Record<string, unknown>;
+
+      if (data.tmdbId) {
+        const tid = String(data.tmdbId).trim();
+        if (/^\d+$/.test(tid)) {
+          const mt = data.mediaType === 'movie' ? 'movie' : 'tv';
+          setVidriftResolvedTarget({
+            tmdbId: tid,
+            mediaType: mt,
+            season: typeof data.season === 'number' ? data.season : undefined,
+            episode: typeof data.episode === 'number' ? data.episode : undefined,
+          });
+        }
+      }
 
       if (data.type === 'vidrift:progress') {
         const ct = typeof data.currentTime === 'number' ? data.currentTime : 0;
@@ -666,19 +789,25 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
     }
   };
 
-  const handleCopyDns = async () => {
+  const handleCopyDns = async (kind: 'doh' | 'dot') => {
     try {
-      await navigator.clipboard.writeText('dns.adguard-dns.com');
-      setCopiedDns(true);
-      setTimeout(() => setCopiedDns(false), 1800);
+      await navigator.clipboard.writeText(kind === 'doh' ? ADGUARD_DOH_URL : ADGUARD_DOT_HOST);
+      setCopiedDns(kind);
+      setTimeout(() => setCopiedDns(null), 1800);
     } catch {
       // Clipboard may be unavailable in restricted contexts
     }
   };
 
-  const handleTogglePopupShield = () => {
-    setPopupShield((prev) => !prev);
+  const handleSetShieldMode = (mode: ShieldMode) => {
+    setShieldMode(mode);
     setFrameKey((k) => k + 1);
+  };
+
+  const handleCycleShieldMode = () => {
+    const next: ShieldMode =
+      shieldMode === 'smart' ? 'strict' : shieldMode === 'strict' ? 'off' : 'smart';
+    handleSetShieldMode(next);
   };
 
   const handleStepEpisode = (delta: number) => {
@@ -724,6 +853,13 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
     : isTv
       ? activeTvSource.id
       : activeMovieSource.id;
+  const serverBlocksSandbox = isAnime
+    ? Boolean(activeAnimeSource.requiresUnsandboxed)
+    : isTv
+      ? Boolean(activeTvSource.requiresUnsandboxed)
+      : Boolean(activeMovieSource.requiresUnsandboxed);
+  const useIframeSandbox =
+    shieldMode === 'strict' || (shieldMode === 'smart' && !serverBlocksSandbox);
   const fallbackMovieSource =
     MOVIE_STREAM_SOURCES.find((s) => !s.requiresTmdb) || MOVIE_STREAM_SOURCES[1];
   const fallbackTvSource =
@@ -754,20 +890,24 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
 
           <button
             type="button"
-            onClick={handleTogglePopupShield}
-            aria-pressed={popupShield}
+            onClick={handleCycleShieldMode}
+            title="Cycle Popup Shield mode (Smart, Strict All, Off)"
             className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 min-h-[40px] text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-              popupShield
+              shieldMode !== 'off'
                 ? 'border-zinc-700 bg-zinc-100 text-zinc-950 hover:bg-white'
                 : 'border-zinc-800 bg-[#111114] text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
             }`}
           >
-            {popupShield ? (
+            {shieldMode !== 'off' ? (
               <ShieldCheck className="w-3.5 h-3.5" />
             ) : (
               <ShieldOff className="w-3.5 h-3.5" />
             )}
-            {popupShield ? 'Popup Shield: On' : 'Popup Shield: Off'}
+            {shieldMode === 'smart'
+              ? 'Shield: Smart'
+              : shieldMode === 'strict'
+                ? 'Shield: Strict'
+                : 'Shield: Off'}
           </button>
 
           <button
@@ -867,7 +1007,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                   : isTv
                     ? `s${season}e${episode}-${tvSourceId}`
                     : movieSourceId
-              }-${popupShield ? 'shielded' : 'open'}-${frameKey}`}
+              }-${useIframeSandbox ? 'shielded' : 'open'}-${frameKey}`}
               src={embedUrl}
               width="100%"
               height="100%"
@@ -876,12 +1016,16 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
               allow="autoplay; fullscreen; picture-in-picture"
               referrerPolicy="strict-origin-when-cross-origin"
               sandbox={
-                popupShield
+                useIframeSandbox
                   ? 'allow-scripts allow-same-origin allow-forms allow-presentation allow-downloads'
                   : undefined
               }
               onLoad={() => {
                 if (!activeSourceId.startsWith('vidrift-')) return;
+                iframeRef.current?.contentWindow?.postMessage(
+                  { type: 'vidrift:get-state' },
+                  VIDRIFT_ORIGIN
+                );
                 try {
                   const savedPos = Number(localStorage.getItem(progressStorageKey));
                   if (savedPos > 5) {
@@ -1137,70 +1281,173 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
           </div>
         )}
 
+        {escapedTabsCount > 0 && !popupNoticeDismissed && !useIframeSandbox && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-[#111114] px-4 py-3 text-xs text-zinc-300">
+            <span>
+              This server opened an external popup tab ({escapedTabsCount} detected). Switch to a zero-popup sandboxed server or enable DNS ad blocking so popups are blocked without triggering sandbox checks.
+            </span>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {!isAnime && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isTv) setTvSourceId('multiembed-tv');
+                    else setMovieSourceId('multiembed-movie');
+                    setPopupNoticeDismissed(true);
+                  }}
+                  className="rounded-md bg-[#E11D48] px-3 py-1.5 min-h-[34px] text-xs font-semibold text-white hover:bg-[#BE123C] transition-colors whitespace-nowrap"
+                >
+                  Use Sandboxed Server 2
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAdBlockerPanel(true);
+                  setPopupNoticeDismissed(true);
+                }}
+                className="rounded-md border border-zinc-700 bg-[#070709] px-3 py-1.5 min-h-[34px] text-xs font-medium text-zinc-200 hover:border-zinc-500 hover:text-white transition-colors whitespace-nowrap"
+              >
+                Enable DNS Blocker
+              </button>
+              <button
+                type="button"
+                onClick={() => setPopupNoticeDismissed(true)}
+                className="rounded-md px-2 py-1.5 text-zinc-400 hover:text-white transition-colors"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
+
         {showAdBlockerPanel && (
-          <div className="mt-4 rounded-xl border border-zinc-800/80 bg-[#111114] p-5 space-y-4">
+          <div className="mt-4 rounded-xl border border-zinc-800/80 bg-[#111114] p-5 space-y-5">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
                 <h2 className="font-display text-base font-semibold text-white">
-                  Built-in Ad &amp; Popup Protection
+                  Ad &amp; Popup Protection
                 </h2>
                 <p className="mt-1 max-w-2xl text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                  Popup Shield sandboxes the video frame without popup or redirect permissions, stopping click-hijack tabs and pop-unders from opening. If a server displays a sandbox warning instead of playing, toggle Popup Shield off for that stream or switch servers.
+                  Smart Shield blocks iframe popups via browser sandbox on compatible servers (MultiEmbed, ApiPlayer) and automatically avoids sandbox checks on Vidrift, VidSrc, and 111Movies. For zero popups inside Vidrift and all unsandboxed servers, enable DNS-level blocking below.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={handleTogglePopupShield}
-                className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                  popupShield
-                    ? 'bg-zinc-100 text-zinc-950 hover:bg-white'
-                    : 'bg-[#E11D48] text-white hover:bg-[#BE123C]'
-                }`}
-              >
-                {popupShield ? 'Disable Popup Shield' : 'Enable Popup Shield'}
-              </button>
+              <div className="inline-flex items-center rounded-lg border border-zinc-800 bg-[#070709] p-1 shrink-0">
+                {(
+                  [
+                    { id: 'smart', label: 'Smart' },
+                    { id: 'strict', label: 'Strict All' },
+                    { id: 'off', label: 'Off' },
+                  ] as const
+                ).map((mode) => (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    onClick={() => handleSetShieldMode(mode.id)}
+                    className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                      shieldMode === mode.id
+                        ? 'bg-[#E11D48] text-white'
+                        : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    {mode.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-zinc-800/70 pt-4 text-xs">
-              <div className="space-y-1.5">
-                <p className="font-medium text-zinc-200">
-                  Active Browser Shield{blockedPopupsCount > 0 ? ` · ${blockedPopupsCount} blocked` : ''}
-                </p>
-                <p className="text-zinc-400 leading-relaxed">
-                  {popupShield
-                    ? 'Iframe popups, pop-unders, and parent tab redirects are blocked. Host window.open calls are also locked while playing.'
-                    : 'Popup Shield is currently off. Re-enable anytime to restore iframe popup and redirect blocking.'}
-                </p>
-              </div>
-
-              <div className="space-y-2">
-                <p className="font-medium text-zinc-200">
-                  Block In-Video Ads Across All Embeds
-                </p>
-                <p className="text-zinc-400 leading-relaxed">
-                  Browsers isolate third-party video frames from page scripts, so network-level ad blocking inside the player requires Private DNS or a browser extension such as uBlock Origin or Brave Shields.
-                </p>
-                <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                  <span className="font-mono text-zinc-200 bg-[#070709] border border-zinc-800 rounded-md px-2.5 py-1.5">
-                    dns.adguard-dns.com
-                  </span>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 border-t border-zinc-800/70 pt-4 text-xs">
+              <div className="rounded-lg border border-zinc-800/80 bg-[#070709] p-4 flex flex-col justify-between gap-3">
+                <div className="space-y-1.5">
+                  <p className="font-semibold text-white">
+                    Browser Secure DNS (Desktop &amp; Android)
+                  </p>
+                  <p className="text-zinc-400 leading-relaxed">
+                    Blocks popup &amp; ad domains inside Vidrift with zero extensions. Paste in Browser Settings → Privacy &amp; Security → Use Secure DNS → Custom.
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  <div className="font-mono text-[11px] text-zinc-200 bg-[#111114] border border-zinc-800 rounded-md px-2.5 py-1.5 truncate">
+                    {ADGUARD_DOH_URL}
+                  </div>
                   <button
                     type="button"
-                    onClick={handleCopyDns}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-zinc-800 bg-[#070709] px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-zinc-700 hover:text-white transition-colors whitespace-nowrap"
+                    onClick={() => handleCopyDns('doh')}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700 bg-[#111114] px-3 py-1.5 min-h-[36px] text-xs font-medium text-zinc-200 hover:border-zinc-500 hover:text-white transition-colors whitespace-nowrap"
                   >
-                    {copiedDns ? (
+                    {copiedDns === 'doh' ? (
                       <>
                         <Check className="w-3.5 h-3.5 text-emerald-400" />
-                        Copied DNS
+                        Copied Secure DNS URL
                       </>
                     ) : (
                       <>
                         <Copy className="w-3.5 h-3.5" />
-                        Copy Private DNS
+                        Copy Browser DNS URL
                       </>
                     )}
                   </button>
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-zinc-800/80 bg-[#070709] p-4 flex flex-col justify-between gap-3">
+                <div className="space-y-1.5">
+                  <p className="font-semibold text-white">Android System Private DNS</p>
+                  <p className="text-zinc-400 leading-relaxed">
+                    Go to Android Settings → Network &amp; Internet → Private DNS → Private DNS provider hostname, and paste:
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  <div className="font-mono text-[11px] text-zinc-200 bg-[#111114] border border-zinc-800 rounded-md px-2.5 py-1.5 truncate">
+                    {ADGUARD_DOT_HOST}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyDns('dot')}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700 bg-[#111114] px-3 py-1.5 min-h-[36px] text-xs font-medium text-zinc-200 hover:border-zinc-500 hover:text-white transition-colors whitespace-nowrap"
+                  >
+                    {copiedDns === 'dot' ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        Copied Hostname
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        Copy Private DNS Host
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-zinc-800/80 bg-[#070709] p-4 flex flex-col justify-between gap-3">
+                <div className="space-y-1.5">
+                  <p className="font-semibold text-white">
+                    iPhone, iPad &amp; Mac 1-Tap Blocker
+                  </p>
+                  <p className="text-zinc-400 leading-relaxed">
+                    Install the AdGuard Encrypted DNS profile in Settings after downloading—blocks popup ads system-wide without sandbox errors.
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  <p className="text-[11px] text-zinc-500">
+                    Active status:{' '}
+                    {useIframeSandbox
+                      ? 'Iframe sandbox active'
+                      : shieldMode === 'off'
+                        ? 'Shield off'
+                        : 'Unsandboxed for server compatibility'}
+                    {blockedPopupsCount > 0 ? ` · ${blockedPopupsCount} blocked` : ''}
+                  </p>
+                  <a
+                    href="/api/dns-profile.mobileconfig"
+                    download="OpenMovies-AdGuard-DNS.mobileconfig"
+                    className="inline-flex items-center gap-1.5 rounded-md bg-[#E11D48] px-3 py-1.5 min-h-[36px] text-xs font-semibold text-white hover:bg-[#BE123C] transition-colors whitespace-nowrap"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Download iOS / Mac DNS Profile
+                  </a>
                 </div>
               </div>
             </div>

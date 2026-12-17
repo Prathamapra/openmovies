@@ -310,3 +310,80 @@ export async function fetchAnimeByIdClient(
   writeSessionCache(cacheKey, mapped);
   return mapped;
 }
+
+export interface AnimeTmdbMapping {
+  tmdbId: string;
+  mediaType: 'movie' | 'tv';
+  episodes: Record<number, { season: number; episode: number }>;
+}
+
+export async function fetchAnimeMappingClient(
+  anilistId: string,
+  signal?: AbortSignal
+): Promise<AnimeTmdbMapping | null> {
+  const numericId = Number(anilistId.replace(/^al-/i, '').trim());
+  if (!Number.isInteger(numericId) || numericId <= 0) return null;
+
+  const cacheKey = `mapping:${numericId}`;
+  const cached = readSessionCache<AnimeTmdbMapping>(cacheKey);
+  if (cached) return cached;
+
+  try {
+    const res = await fetch(
+      `https://api.ani.zip/mappings?anilist_id=${encodeURIComponent(String(numericId))}`,
+      { signal }
+    );
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      mappings?: {
+        themoviedb_id?: string | number | null;
+        type?: string | null;
+      } | null;
+      episodes?: Record<
+        string,
+        {
+          seasonNumber?: number | null;
+          episodeNumber?: number | null;
+        }
+      > | null;
+    };
+
+    const rawTmdb = json?.mappings?.themoviedb_id;
+    const tmdbId = rawTmdb ? String(rawTmdb).trim() : '';
+    if (!/^\d+$/.test(tmdbId)) return null;
+
+    const isMovie = String(json?.mappings?.type || '').toUpperCase() === 'MOVIE';
+    const episodes: Record<number, { season: number; episode: number }> = {};
+
+    if (!isMovie && json?.episodes && typeof json.episodes === 'object') {
+      for (const [epKey, epVal] of Object.entries(json.episodes)) {
+        const epNum = Number(epKey);
+        if (
+          Number.isInteger(epNum) &&
+          epNum > 0 &&
+          epVal &&
+          typeof epVal.seasonNumber === 'number' &&
+          typeof epVal.episodeNumber === 'number' &&
+          epVal.seasonNumber > 0 &&
+          epVal.episodeNumber > 0
+        ) {
+          episodes[epNum] = {
+            season: epVal.seasonNumber,
+            episode: epVal.episodeNumber,
+          };
+        }
+      }
+    }
+
+    const result: AnimeTmdbMapping = {
+      tmdbId,
+      mediaType: isMovie ? 'movie' : 'tv',
+      episodes,
+    };
+    writeSessionCache(cacheKey, result);
+    return result;
+  } catch {
+    return null;
+  }
+}
+
