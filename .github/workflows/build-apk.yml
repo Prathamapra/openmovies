@@ -1,0 +1,86 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: "Your deployed Open Movies URL (leave empty to use default)"
+        required: false
+        default: ""
+      publish_release:
+        description: "Also publish as a GitHub Release attachment"
+        type: boolean
+        required: false
+        default: true
+  push:
+    branches: [main, master]
+    paths:
+      - "android/**"
+      - ".github/workflows/build-apk.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Prepare release signing key
+        run: |
+          if [ -n "${{ secrets.OPENMOVIES_KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.OPENMOVIES_KEYSTORE_BASE64 }}" | base64 -d > "${{ runner.temp }}/release.jks"
+            echo "OPENMOVIES_KEYSTORE_PATH=${{ runner.temp }}/release.jks" >> "$GITHUB_ENV"
+            echo "OPENMOVIES_KEYSTORE_PASSWORD=${{ secrets.OPENMOVIES_KEYSTORE_PASSWORD }}" >> "$GITHUB_ENV"
+            echo "OPENMOVIES_KEY_ALIAS=${{ secrets.OPENMOVIES_KEY_ALIAS }}" >> "$GITHUB_ENV"
+            echo "OPENMOVIES_KEY_PASSWORD=${{ secrets.OPENMOVIES_KEY_PASSWORD }}" >> "$GITHUB_ENV"
+          else
+            keytool -genkeypair -v \
+              -keystore "${{ runner.temp }}/release.jks" \
+              -alias openmovies \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass openmovies123 -keypass openmovies123 \
+              -dname "CN=OpenMovies, OU=App, O=OpenMovies, L=Web, S=Web, C=US"
+            echo "OPENMOVIES_KEYSTORE_PATH=${{ runner.temp }}/release.jks" >> "$GITHUB_ENV"
+            echo "OPENMOVIES_KEYSTORE_PASSWORD=openmovies123" >> "$GITHUB_ENV"
+            echo "OPENMOVIES_KEY_ALIAS=openmovies" >> "$GITHUB_ENV"
+            echo "OPENMOVIES_KEY_PASSWORD=openmovies123" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build signed OpenMovies.apk
+        working-directory: android
+        env:
+          OPENMOVIES_APP_URL: ${{ github.event.inputs.app_url }}
+        run: |
+          gradle assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/OpenMovies-release.apk "${{ runner.temp }}/OpenMovies.apk"
+
+      - name: Upload OpenMovies.apk artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenMovies-APK
+          path: ${{ runner.temp }}/OpenMovies.apk
+          if-no-files-found: error
+
+      - name: Publish GitHub Release with OpenMovies.apk
+        if: github.event.inputs.publish_release == 'true' || github.event_name == 'push'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-v${{ github.run_number }}
+          name: Open Movies Android APK v${{ github.run_number }}
+          body: Signed Android APK with built-in ad & popup blocking across all stream servers.
+          files: ${{ runner.temp }}/OpenMovies.apk

@@ -1,0 +1,636 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Download,
+  FileCode2,
+  Laptop,
+  ShieldCheck,
+  Smartphone,
+  X,
+} from 'lucide-react';
+
+const ADGUARD_DOH_URL = 'https://dns.adguard-dns.com/dns-query';
+const ADGUARD_DOT_HOST = 'dns.adguard-dns.com';
+
+type DeviceTab = 'desktop' | 'ios' | 'android' | 'userscript';
+
+interface BrowserBlockerPanelProps {
+  variant?: 'home' | 'player';
+  defaultExpanded?: boolean;
+  onDismiss?: () => void;
+  focusGuard?: boolean;
+  onToggleFocusGuard?: () => void;
+  blockedPopupsCount?: number;
+}
+
+function detectEnvironment(): {
+  defaultTab: DeviceTab;
+  browserLabel: string;
+  extensionsUrl: string;
+  securityUrl: string;
+} {
+  if (typeof navigator === 'undefined') {
+    return {
+      defaultTab: 'desktop',
+      browserLabel: 'Chrome / Edge / Brave',
+      extensionsUrl: 'chrome://extensions',
+      securityUrl: 'chrome://settings/security',
+    };
+  }
+
+  const ua = navigator.userAgent || '';
+  const isIpad = /iPad/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isIos = /iPhone|iPod/i.test(ua) || isIpad;
+  const isAndroid = /Android/i.test(ua);
+  const isSafariDesktop =
+    /Safari/i.test(ua) && !/Chrome|Chromium|Edg|OPR|Brave|Firefox/i.test(ua);
+  const isEdge = /Edg\//i.test(ua);
+  const isFirefox = /Firefox/i.test(ua);
+
+  if (isIos) {
+    return {
+      defaultTab: 'ios',
+      browserLabel: 'iPhone / iPad',
+      extensionsUrl: 'chrome://extensions',
+      securityUrl: 'chrome://settings/security',
+    };
+  }
+
+  if (isAndroid) {
+    return {
+      defaultTab: 'android',
+      browserLabel: 'Android',
+      extensionsUrl: 'chrome://extensions',
+      securityUrl: 'chrome://settings/security',
+    };
+  }
+
+  if (isSafariDesktop) {
+    return {
+      defaultTab: 'ios',
+      browserLabel: 'Mac Safari',
+      extensionsUrl: 'chrome://extensions',
+      securityUrl: 'chrome://settings/security',
+    };
+  }
+
+  if (isFirefox) {
+    return {
+      defaultTab: 'userscript',
+      browserLabel: 'Firefox',
+      extensionsUrl: 'about:addons',
+      securityUrl: 'about:preferences#privacy',
+    };
+  }
+
+  if (isEdge) {
+    return {
+      defaultTab: 'desktop',
+      browserLabel: 'Microsoft Edge',
+      extensionsUrl: 'edge://extensions',
+      securityUrl: 'edge://settings/privacy',
+    };
+  }
+
+  return {
+    defaultTab: 'desktop',
+    browserLabel: 'Chrome / Brave',
+    extensionsUrl: 'chrome://extensions',
+    securityUrl: 'chrome://settings/security',
+  };
+}
+
+export const BrowserBlockerPanel: React.FC<BrowserBlockerPanelProps> = ({
+  variant = 'home',
+  defaultExpanded = false,
+  onDismiss,
+  focusGuard,
+  onToggleFocusGuard,
+  blockedPopupsCount = 0,
+}) => {
+  const env = useMemo(() => detectEnvironment(), []);
+  const [activeTab, setActiveTab] = useState<DeviceTab>(env.defaultTab);
+  const [showAllOptions, setShowAllOptions] = useState<boolean>(
+    defaultExpanded || variant === 'home'
+  );
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [extensionActive, setExtensionActive] = useState<boolean>(() => {
+    if (typeof document === 'undefined') return false;
+    return Boolean(document.documentElement.getAttribute('data-openmovies-blocker'));
+  });
+
+  useEffect(() => {
+    const onReady = () => setExtensionActive(true);
+    window.addEventListener('openmovies-blocker-ready', onReady);
+    if (document.documentElement.getAttribute('data-openmovies-blocker')) {
+      setExtensionActive(true);
+    }
+    return () => window.removeEventListener('openmovies-blocker-ready', onReady);
+  }, []);
+
+  const copyValue = async (key: string, value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(null), 2000);
+    } catch {
+      // Clipboard may be unavailable in restricted contexts
+    }
+  };
+
+  if (extensionActive && variant === 'home') {
+    return (
+      <section
+        aria-label="Browser popup blocker status"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-950/20 px-4 py-3 text-xs"
+      >
+        <div className="flex items-center gap-2.5 text-emerald-200">
+          <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>
+            <strong className="font-semibold text-white">Open Movies Blocker Active</strong> — Popups &amp; ad trackers are blocked across all 7 servers without sandboxing.
+          </span>
+        </div>
+        {onDismiss && (
+          <button
+            type="button"
+            onClick={onDismiss}
+            aria-label="Dismiss status"
+            className="text-zinc-400 hover:text-white transition-colors"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        )}
+      </section>
+    );
+  }
+
+  return (
+    <section
+      aria-label="Browser popup and ad blocker"
+      className="rounded-xl border border-zinc-800/80 bg-[#111114] p-4 sm:p-5 space-y-4"
+    >
+      {/* Top Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="flex items-start gap-3 min-w-0">
+          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#E11D48]/30 bg-[#E11D48]/15 text-[#E11D48]">
+            <ShieldCheck className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-display text-base font-semibold text-white">
+                {extensionActive
+                  ? 'Open Movies Blocker Active'
+                  : '1-Minute Popup & Ad Blocker Setup'}
+              </h2>
+              <span className="text-[11px] font-medium text-zinc-400">
+                Detected: {env.browserLabel}
+              </span>
+            </div>
+            <p className="mt-0.5 text-xs sm:text-sm text-zinc-400 leading-relaxed">
+              Stops popup tabs on Vidrift, VidSrc, 2Embed, and 111Movies without sandboxing.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {onToggleFocusGuard && (
+            <button
+              type="button"
+              onClick={onToggleFocusGuard}
+              className={`rounded-lg border px-3 py-2 min-h-[38px] text-xs font-medium transition-colors whitespace-nowrap ${
+                focusGuard
+                  ? 'border-zinc-600 bg-zinc-100 text-zinc-950 hover:bg-white'
+                  : 'border-zinc-800 bg-[#070709] text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              {focusGuard ? 'Focus Guard On' : 'Focus Guard Off'}
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setShowAllOptions((v) => !v)}
+            aria-expanded={showAllOptions}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-[#070709] px-3 py-2 min-h-[38px] text-xs font-medium text-zinc-300 hover:border-zinc-600 hover:text-white transition-colors whitespace-nowrap"
+          >
+            {showAllOptions ? 'Collapse' : 'Show Setup'}
+            {showAllOptions ? (
+              <ChevronUp className="w-3.5 h-3.5" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5" />
+            )}
+          </button>
+
+          {onDismiss && (
+            <button
+              type="button"
+              onClick={onDismiss}
+              aria-label="Hide popup blocker setup"
+              className="inline-flex items-center justify-center rounded-lg border border-zinc-800 bg-[#070709] p-2 min-h-[38px] min-w-[38px] text-zinc-400 hover:border-zinc-600 hover:text-white transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {showAllOptions && (
+        <div className="space-y-4 border-t border-zinc-800/70 pt-4">
+          {/* Device Switcher Tabs */}
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            {(
+              [
+                { id: 'desktop', label: 'Chrome / Edge / Brave', icon: Laptop },
+                { id: 'ios', label: 'iPhone / iPad / Mac', icon: Smartphone },
+                { id: 'android', label: 'Android Phone', icon: Smartphone },
+                { id: 'userscript', label: 'Tampermonkey / Firefox', icon: FileCode2 },
+              ] as const
+            ).map((tab) => {
+              const Icon = tab.icon;
+              const isSelected = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 min-h-[36px] text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    isSelected
+                      ? 'bg-zinc-100 text-zinc-950'
+                      : 'border border-zinc-800 bg-[#070709] text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  {tab.label}
+                  {tab.id === env.defaultTab && (
+                    <span
+                      className={`text-[10px] ${
+                        isSelected ? 'text-zinc-600' : 'text-[#FB7185]'
+                      }`}
+                    >
+                      (Recommended)
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Tab 1: Desktop Chrome / Edge / Brave */}
+          {activeTab === 'desktop' && (
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                <div className="rounded-lg border border-zinc-800/80 bg-[#070709] p-4 flex flex-col justify-between gap-3">
+                  <div>
+                    <span className="font-mono text-[11px] font-semibold text-[#FB7185]">
+                      STEP 1
+                    </span>
+                    <p className="mt-1 text-sm font-semibold text-white">Download &amp; Unzip</p>
+                    <p className="mt-1 text-zinc-400 leading-relaxed">
+                      Download the blocker package and double-click (Mac) or right-click → Extract All (Windows).
+                    </p>
+                  </div>
+                  <a
+                    href="/api/blocker-extension.zip"
+                    download="OpenMovies-Popup-Blocker.zip"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#E11D48] px-3.5 py-2.5 min-h-[40px] text-xs font-semibold text-white hover:bg-[#BE123C] transition-colors whitespace-nowrap"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Download Extension (.zip)
+                  </a>
+                </div>
+
+                <div className="rounded-lg border border-zinc-800/80 bg-[#070709] p-4 flex flex-col justify-between gap-3">
+                  <div>
+                    <span className="font-mono text-[11px] font-semibold text-[#FB7185]">
+                      STEP 2
+                    </span>
+                    <p className="mt-1 text-sm font-semibold text-white">
+                      Open Extensions Page
+                    </p>
+                    <p className="mt-1 text-zinc-400 leading-relaxed">
+                      Browsers block direct links to internal pages—tap copy, open a new tab, paste, and press Enter.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => copyValue('ext-url', env.extensionsUrl)}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-[#111114] px-3.5 py-2.5 min-h-[40px] text-xs font-medium text-zinc-100 hover:border-zinc-500 hover:text-white transition-colors whitespace-nowrap"
+                  >
+                    {copiedKey === 'ext-url' ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        Copied {env.extensionsUrl} — Paste in New Tab
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        Copy {env.extensionsUrl}
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                <div className="rounded-lg border border-zinc-800/80 bg-[#070709] p-4 flex flex-col justify-between gap-3">
+                  <div>
+                    <span className="font-mono text-[11px] font-semibold text-[#FB7185]">
+                      STEP 3
+                    </span>
+                    <p className="mt-1 text-sm font-semibold text-white">
+                      Drag &amp; Drop the Folder
+                    </p>
+                    <p className="mt-1 text-zinc-400 leading-relaxed">
+                      Turn ON <strong className="text-zinc-200">Developer mode</strong> (top-right), then drag your unzipped folder anywhere onto that page and reload Open Movies.
+                    </p>
+                  </div>
+                  <div className="rounded-md border border-zinc-800 bg-[#111114] px-3 py-2 text-[11px] text-zinc-400">
+                    Or use <strong className="text-zinc-200">Load unpacked</strong> and pick the unzipped folder.
+                  </div>
+                </div>
+              </div>
+
+              {/* Zero-download alternative */}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-800/70 bg-[#070709] px-4 py-2.5 text-xs">
+                <span className="text-zinc-400">
+                  <strong className="text-zinc-200">Don&apos;t want an extension?</strong> Turn on AdGuard Secure DNS in{' '}
+                  <span className="font-mono text-zinc-300">{env.securityUrl}</span>:
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => copyValue('sec-url', env.securityUrl)}
+                    className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-[#111114] px-2.5 py-1.5 text-[11px] font-medium text-zinc-200 hover:border-zinc-500 transition-colors whitespace-nowrap"
+                  >
+                    {copiedKey === 'sec-url' ? (
+                      <>
+                        <Check className="w-3 h-3 text-emerald-400" />
+                        Copied Settings URL
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3" />
+                        Copy Settings URL
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => copyValue('doh', ADGUARD_DOH_URL)}
+                    className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-[#111114] px-2.5 py-1.5 text-[11px] font-medium text-zinc-200 hover:border-zinc-500 transition-colors whitespace-nowrap"
+                  >
+                    {copiedKey === 'doh' ? (
+                      <>
+                        <Check className="w-3 h-3 text-emerald-400" />
+                        Copied DNS URL
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3" />
+                        Copy DNS URL
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Tab 2: iPhone / iPad / Mac */}
+          {activeTab === 'ios' && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+              <div className="rounded-lg border border-zinc-800/80 bg-[#070709] p-4 flex flex-col justify-between gap-3">
+                <div>
+                  <span className="font-mono text-[11px] font-semibold text-[#FB7185]">
+                    STEP 1
+                  </span>
+                  <p className="mt-1 text-sm font-semibold text-white">Download Apple Profile</p>
+                  <p className="mt-1 text-zinc-400 leading-relaxed">
+                    Tap below and choose <strong className="text-zinc-200">Allow</strong> when Safari asks to download the configuration profile.
+                  </p>
+                </div>
+                <a
+                  href="/api/dns-profile.mobileconfig"
+                  download="OpenMovies-AdGuard-DNS.mobileconfig"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#E11D48] px-3.5 py-2.5 min-h-[40px] text-xs font-semibold text-white hover:bg-[#BE123C] transition-colors whitespace-nowrap"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  1-Tap Download Blocker Profile
+                </a>
+              </div>
+
+              <div className="rounded-lg border border-zinc-800/80 bg-[#070709] p-4 flex flex-col justify-between gap-2">
+                <div>
+                  <span className="font-mono text-[11px] font-semibold text-[#FB7185]">
+                    STEP 2
+                  </span>
+                  <p className="mt-1 text-sm font-semibold text-white">Open Device Settings</p>
+                  <p className="mt-1 text-zinc-400 leading-relaxed">
+                    Open the <strong className="text-zinc-200">Settings</strong> app → tap{' '}
+                    <strong className="text-zinc-200">Profile Downloaded</strong> at the top (or General → VPN &amp; Device Management).
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-zinc-800/80 bg-[#070709] p-4 flex flex-col justify-between gap-3">
+                <div>
+                  <span className="font-mono text-[11px] font-semibold text-[#FB7185]">
+                    STEP 3
+                  </span>
+                  <p className="mt-1 text-sm font-semibold text-white">Tap Install</p>
+                  <p className="mt-1 text-zinc-400 leading-relaxed">
+                    Blocks ad &amp; popup networks system-wide across Safari &amp; Chrome with zero extensions. You can remove it anytime in Settings.
+                  </p>
+                </div>
+                <a
+                  href="/api/blocker.user.js"
+                  download="openmovies-blocker.user.js"
+                  className="inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-300 hover:text-white transition-colors"
+                >
+                  <FileCode2 className="w-3.5 h-3.5" />
+                  Optional: Download Safari Userscript (.user.js)
+                </a>
+              </div>
+            </div>
+          )}
+
+          {/* Tab 3: Android */}
+          {activeTab === 'android' && (
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                <div className="rounded-lg border border-zinc-800/80 bg-[#070709] p-4 flex flex-col justify-between gap-3">
+                  <div>
+                    <span className="font-mono text-[11px] font-semibold text-[#FB7185]">
+                      STEP 1
+                    </span>
+                    <p className="mt-1 text-sm font-semibold text-white">Copy Private DNS Host</p>
+                    <p className="mt-1 text-zinc-400 leading-relaxed">
+                      Fastest setup—Android blocks popup ad networks natively via Private DNS.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => copyValue('dot', ADGUARD_DOT_HOST)}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#E11D48] px-3.5 py-2.5 min-h-[40px] text-xs font-semibold text-white hover:bg-[#BE123C] transition-colors whitespace-nowrap"
+                  >
+                    {copiedKey === 'dot' ? (
+                      <>
+                        <Check className="w-3.5 h-3.5" />
+                        Copied: {ADGUARD_DOT_HOST}
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        Copy {ADGUARD_DOT_HOST}
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                <div className="rounded-lg border border-zinc-800/80 bg-[#070709] p-4 flex flex-col justify-between gap-2">
+                  <div>
+                    <span className="font-mono text-[11px] font-semibold text-[#FB7185]">
+                      STEP 2
+                    </span>
+                    <p className="mt-1 text-sm font-semibold text-white">Open Android Settings</p>
+                    <p className="mt-1 text-zinc-400 leading-relaxed">
+                      Go to <strong className="text-zinc-200">Settings</strong> →{' '}
+                      <strong className="text-zinc-200">Network &amp; Internet</strong> (or Connections → More connection settings) →{' '}
+                      <strong className="text-zinc-200">Private DNS</strong>.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-zinc-800/80 bg-[#070709] p-4 flex flex-col justify-between gap-3">
+                  <div>
+                    <span className="font-mono text-[11px] font-semibold text-[#FB7185]">
+                      STEP 3
+                    </span>
+                    <p className="mt-1 text-sm font-semibold text-white">Paste &amp; Save</p>
+                    <p className="mt-1 text-zinc-400 leading-relaxed">
+                      Pick <strong className="text-zinc-200">Private DNS provider hostname</strong>, paste{' '}
+                      <span className="font-mono text-zinc-200">{ADGUARD_DOT_HOST}</span>, and tap Save.
+                    </p>
+                  </div>
+                  <a
+                    href="/api/blocker.user.js"
+                    download="openmovies-blocker.user.js"
+                    className="inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-300 hover:text-white transition-colors"
+                  >
+                    <FileCode2 className="w-3.5 h-3.5" />
+                    Using Firefox / Kiwi? Get Userscript (.user.js)
+                  </a>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-800/70 bg-[#070709] px-4 py-3 text-xs">
+                <div className="min-w-0 max-w-2xl">
+                  <p className="font-semibold text-white">
+                    Native Android APK (Kotlin App with Built-In Blocker)
+                  </p>
+                  <p className="mt-0.5 text-zinc-400 leading-relaxed">
+                    {import.meta.env.VITE_ANDROID_APK_URL
+                      ? 'Install the signed OpenMovies APK directly on Android with built-in popup & ad blocking across every server.'
+                      : 'Build your signed OpenMovies.apk automatically on GitHub (Actions → Build Android APK → Run workflow) or open the Kotlin folder in Android Studio → Build Signed APK.'}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {import.meta.env.VITE_ANDROID_APK_URL && (
+                    <a
+                      href={import.meta.env.VITE_ANDROID_APK_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#E11D48] px-3.5 py-2 min-h-[38px] text-xs font-semibold text-white hover:bg-[#BE123C] transition-colors whitespace-nowrap"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Download OpenMovies.apk
+                    </a>
+                  )}
+                  <a
+                    href={
+                      typeof window !== 'undefined'
+                        ? `/api/android-kotlin.zip?url=${encodeURIComponent(window.location.origin)}`
+                        : '/api/android-kotlin.zip'
+                    }
+                    download="OpenMovies-Android-Kotlin.zip"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-[#111114] px-3.5 py-2 min-h-[38px] text-xs font-medium text-zinc-100 hover:border-zinc-500 hover:text-white transition-colors whitespace-nowrap"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Download Android Kotlin Project (.zip)
+                  </a>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Tab 4: Tampermonkey / Violentmonkey / Firefox */}
+          {activeTab === 'userscript' && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+              <div className="rounded-lg border border-zinc-800/80 bg-[#070709] p-4 flex flex-col justify-between gap-3">
+                <div>
+                  <span className="font-mono text-[11px] font-semibold text-[#FB7185]">
+                    STEP 1
+                  </span>
+                  <p className="mt-1 text-sm font-semibold text-white">
+                    Get a Script Manager
+                  </p>
+                  <p className="mt-1 text-zinc-400 leading-relaxed">
+                    Install the free <strong className="text-zinc-200">Violentmonkey</strong> or{' '}
+                    <strong className="text-zinc-200">Tampermonkey</strong> add-on (no Developer mode needed).
+                  </p>
+                </div>
+                <a
+                  href="https://violentmonkey.github.io/get-it/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-[#111114] px-3.5 py-2.5 min-h-[40px] text-xs font-medium text-zinc-100 hover:border-zinc-500 hover:text-white transition-colors whitespace-nowrap"
+                >
+                  Get Violentmonkey (1-Click Store)
+                </a>
+              </div>
+
+              <div className="rounded-lg border border-zinc-800/80 bg-[#070709] p-4 flex flex-col justify-between gap-3">
+                <div>
+                  <span className="font-mono text-[11px] font-semibold text-[#FB7185]">
+                    STEP 2
+                  </span>
+                  <p className="mt-1 text-sm font-semibold text-white">1-Click Script Install</p>
+                  <p className="mt-1 text-zinc-400 leading-relaxed">
+                    Once installed, click below—your script manager opens a tab with an <strong className="text-zinc-200">Install</strong> button automatically.
+                  </p>
+                </div>
+                <a
+                  href="/api/blocker.user.js"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#E11D48] px-3.5 py-2.5 min-h-[40px] text-xs font-semibold text-white hover:bg-[#BE123C] transition-colors whitespace-nowrap"
+                >
+                  <FileCode2 className="w-3.5 h-3.5" />
+                  Install Open Movies Userscript
+                </a>
+              </div>
+
+              <div className="rounded-lg border border-zinc-800/80 bg-[#070709] p-4 flex flex-col justify-between gap-2">
+                <div>
+                  <span className="font-mono text-[11px] font-semibold text-[#FB7185]">
+                    STEP 3
+                  </span>
+                  <p className="mt-1 text-sm font-semibold text-white">Watch Ad-Free</p>
+                  <p className="mt-1 text-zinc-400 leading-relaxed">
+                    Refresh any movie, TV show, or anime page—popups are blocked inside all 7 servers with zero sandbox warnings.
+                  </p>
+                </div>
+                {blockedPopupsCount > 0 && (
+                  <p className="text-[11px] text-zinc-500">
+                    Parent popup attempts blocked: {blockedPopupsCount}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+};

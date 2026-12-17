@@ -1,5 +1,7 @@
 import { Hono } from 'hono';
 import { fetchAnimeById, fetchAnimeCatalog } from './api/_anime';
+import { buildAndroidKotlinZip } from './api/_androidKotlin';
+import { buildBlockerExtensionZip, buildBlockerUserscript } from './api/_blocker';
 import { buildAdGuardDnsMobileConfig } from './api/dns-profile';
 import {
   fetchImdbSuggestions,
@@ -255,6 +257,43 @@ app.get('/api/dns-profile.mobileconfig', (c) => {
       'Content-Type': 'application/x-apple-aspen-config; charset=utf-8',
       'Content-Disposition': 'attachment; filename="OpenMovies-AdGuard-DNS.mobileconfig"',
       'Cache-Control': 'public, max-age=86400',
+    },
+  });
+});
+
+app.get('/api/blocker-extension.zip', () => {
+  const zipBytes = buildBlockerExtensionZip();
+  return new Response(zipBytes.buffer as ArrayBuffer, {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/zip',
+      'Content-Disposition': 'attachment; filename="OpenMovies-Popup-Blocker.zip"',
+      'Cache-Control': 'public, max-age=3600',
+    },
+  });
+});
+
+app.get('/api/blocker.user.js', () => {
+  return new Response(buildBlockerUserscript(), {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/javascript; charset=utf-8',
+      'Content-Disposition': 'attachment; filename="openmovies-blocker.user.js"',
+      'Cache-Control': 'public, max-age=3600',
+    },
+  });
+});
+
+app.get('/api/android-kotlin.zip', (c) => {
+  const reqOrigin = new URL(c.req.url).origin;
+  const appUrl = c.req.query('url') || reqOrigin;
+  const zipBytes = buildAndroidKotlinZip(appUrl);
+  return new Response(zipBytes.buffer as ArrayBuffer, {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/zip',
+      'Content-Disposition': 'attachment; filename="OpenMovies-Android-Kotlin.zip"',
+      'Cache-Control': 'no-store',
     },
   });
 });
