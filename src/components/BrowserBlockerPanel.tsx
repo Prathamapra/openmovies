@@ -11,6 +11,7 @@ import {
   Smartphone,
   X,
 } from 'lucide-react';
+import { useApkStatus } from '../hooks/useApkStatus';
 
 const ADGUARD_DOH_URL = 'https://dns.adguard-dns.com/dns-query';
 const ADGUARD_DOT_HOST = 'dns.adguard-dns.com';
@@ -117,6 +118,8 @@ export const BrowserBlockerPanel: React.FC<BrowserBlockerPanelProps> = ({
     defaultExpanded || variant === 'home'
   );
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [showApkGuide, setShowApkGuide] = useState<boolean>(false);
+  const apkStatus = useApkStatus();
   const [extensionActive, setExtensionActive] = useState<boolean>(() => {
     if (typeof document === 'undefined') return false;
     return Boolean(document.documentElement.getAttribute('data-openmovies-blocker'));
@@ -153,16 +156,28 @@ export const BrowserBlockerPanel: React.FC<BrowserBlockerPanelProps> = ({
             <strong className="font-semibold text-white">Open Movies Blocker Active</strong> — Popups &amp; ad trackers are blocked across all 7 servers without sandboxing.
           </span>
         </div>
-        {onDismiss && (
-          <button
-            type="button"
-            onClick={onDismiss}
-            aria-label="Dismiss status"
-            className="text-zinc-400 hover:text-white transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        )}
+        <div className="flex items-center gap-2.5 shrink-0">
+          {apkStatus.available && apkStatus.downloadUrl && (
+            <a
+              href={apkStatus.downloadUrl}
+              download="OpenMovies.apk"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#E11D48] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#BE123C] transition-colors whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Android APK
+            </a>
+          )}
+          {onDismiss && (
+            <button
+              type="button"
+              onClick={onDismiss}
+              aria-label="Dismiss status"
+              className="text-zinc-400 hover:text-white transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
       </section>
     );
   }
@@ -523,44 +538,6 @@ export const BrowserBlockerPanel: React.FC<BrowserBlockerPanelProps> = ({
                   </a>
                 </div>
               </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-800/70 bg-[#070709] px-4 py-3 text-xs">
-                <div className="min-w-0 max-w-2xl">
-                  <p className="font-semibold text-white">
-                    Native Android APK (Kotlin App with Built-In Blocker)
-                  </p>
-                  <p className="mt-0.5 text-zinc-400 leading-relaxed">
-                    {import.meta.env.VITE_ANDROID_APK_URL
-                      ? 'Install the signed OpenMovies APK directly on Android with built-in popup & ad blocking across every server.'
-                      : 'Build your signed OpenMovies.apk automatically on GitHub (Actions → Build Android APK → Run workflow) or open the Kotlin folder in Android Studio → Build Signed APK.'}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  {import.meta.env.VITE_ANDROID_APK_URL && (
-                    <a
-                      href={import.meta.env.VITE_ANDROID_APK_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#E11D48] px-3.5 py-2 min-h-[38px] text-xs font-semibold text-white hover:bg-[#BE123C] transition-colors whitespace-nowrap"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      Download OpenMovies.apk
-                    </a>
-                  )}
-                  <a
-                    href={
-                      typeof window !== 'undefined'
-                        ? `/api/android-kotlin.zip?url=${encodeURIComponent(window.location.origin)}`
-                        : '/api/android-kotlin.zip'
-                    }
-                    download="OpenMovies-Android-Kotlin.zip"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-[#111114] px-3.5 py-2 min-h-[38px] text-xs font-medium text-zinc-100 hover:border-zinc-500 hover:text-white transition-colors whitespace-nowrap"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    Download Android Kotlin Project (.zip)
-                  </a>
-                </div>
-              </div>
             </div>
           )}
 
@@ -629,6 +606,72 @@ export const BrowserBlockerPanel: React.FC<BrowserBlockerPanelProps> = ({
               </div>
             </div>
           )}
+
+          {/* Always-visible Android APK Download Strip */}
+          <div className="rounded-lg border border-zinc-800/70 bg-[#070709] px-4 py-3 text-xs space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0 max-w-2xl">
+                <p className="font-semibold text-white flex items-center gap-2">
+                  <Smartphone className="w-3.5 h-3.5 text-[#E11D48] shrink-0" />
+                  Android App (.apk) — Built-In Ad &amp; Popup Blocker
+                  {apkStatus.version && (
+                    <span className="font-mono text-[11px] font-normal text-zinc-400">
+                      v{apkStatus.version}
+                    </span>
+                  )}
+                </p>
+                <p className="mt-0.5 text-zinc-400 leading-relaxed">
+                  {apkStatus.available
+                    ? 'Standalone native Kotlin app with built-in catalog, on-device caching & downloads, and popup/ad blocking across all 7 servers—works independently without relying on this website.'
+                    : 'Run Build Android APK on GitHub to auto-publish the standalone OpenMovies.apk here, or download the self-contained Kotlin project.'}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {apkStatus.available && apkStatus.downloadUrl ? (
+                  <a
+                    href={apkStatus.downloadUrl}
+                    download="OpenMovies.apk"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#E11D48] px-3.5 py-2 min-h-[38px] text-xs font-semibold text-white hover:bg-[#BE123C] transition-colors whitespace-nowrap"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Download OpenMovies.apk
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setShowApkGuide((v) => !v)}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#E11D48] px-3.5 py-2 min-h-[38px] text-xs font-semibold text-white hover:bg-[#BE123C] transition-colors whitespace-nowrap"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    {showApkGuide ? 'Hide APK Steps' : 'Get OpenMovies.apk'}
+                  </button>
+                )}
+                <a
+                  href="/api/android-kotlin.zip"
+                  download="OpenMovies-Android-Kotlin.zip"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-[#111114] px-3.5 py-2 min-h-[38px] text-xs font-medium text-zinc-100 hover:border-zinc-500 hover:text-white transition-colors whitespace-nowrap"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Kotlin Project (.zip)
+                </a>
+              </div>
+            </div>
+
+            {showApkGuide && !apkStatus.available && (
+              <div className="border-t border-zinc-800/70 pt-2.5 text-[11px] text-zinc-400 space-y-1 leading-relaxed">
+                <p>
+                  <strong className="text-zinc-200">1. Auto-publish to this Cloudflare page:</strong>{' '}
+                  Sync your repo to GitHub and open <strong className="text-zinc-200">Actions → Build Android APK → Run workflow</strong>. It builds the signed APK, commits{' '}
+                  <span className="font-mono text-zinc-300">public/OpenMovies.apk</span>, and updates this button to a direct download automatically on the next Cloudflare deploy.
+                </p>
+                <p>
+                  <strong className="text-zinc-200">2. Or compile locally:</strong> Click{' '}
+                  <strong className="text-zinc-200">Kotlin Project (.zip)</strong> above, extract it, open in Android Studio, and use{' '}
+                  <strong className="text-zinc-200">Build → Build APK(s)</strong>.
+                </p>
+              </div>
+            )}
+          </div>
         </div>
       )}
     </section>

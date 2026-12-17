@@ -3,10 +3,6 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val envAppUrl = System.getenv("OPENMOVIES_APP_URL")?.trim()
-val configuredAppUrl = (if (!envAppUrl.isNullOrBlank()) envAppUrl else "https://openmovies.thamapra.workers.dev")
-    .trimEnd('/')
-
 android {
     namespace = "com.openmovies.app"
     compileSdk = 35
@@ -15,11 +11,8 @@ android {
         applicationId = "com.openmovies.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.1"
-
-        buildConfigField("String", "APP_URL", "\"${configuredAppUrl.replace("\"", "\\\"")}\"")
-        manifestPlaceholders["usesCleartext"] = configuredAppUrl.startsWith("http://").toString()
+        versionCode = 2
+        versionName = "2.0.0"
     }
 
     buildFeatures {
@@ -64,4 +57,6 @@ dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
+    implementation("androidx.recyclerview:recyclerview:1.3.2")
+    implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
 }

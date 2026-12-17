@@ -34,6 +34,7 @@ async function startDevServer() {
           OMDB_API_KEY: process.env.OMDB_API_KEY,
           GEMINI_API_KEY: process.env.GEMINI_API_KEY,
           APP_URL: process.env.APP_URL,
+          ANDROID_APK_URL: process.env.ANDROID_APK_URL,
         });
 
         res.statusCode = webRes.status;

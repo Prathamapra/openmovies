@@ -1,2 +1,2 @@
-# Keep WebView JS interfaces and AndroidX defaults
+# Keep AndroidX and WebView defaults
 -keepattributes *Annotation*

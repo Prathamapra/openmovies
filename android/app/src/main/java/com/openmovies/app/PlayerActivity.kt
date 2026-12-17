@@ -1,0 +1,944 @@
+package com.openmovies.app
+
+import android.annotation.SuppressLint
+import android.app.Dialog
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.Typeface
+import android.net.Uri
+import android.os.Bundle
+import android.os.Message
+import android.text.InputType
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import org.json.JSONObject
+import java.util.Collections
+import java.util.Locale
+
+class PlayerActivity : AppCompatActivity() {
+
+    private lateinit var repo: CatalogRepository
+    private lateinit var userStore: UserStore
+
+    private lateinit var item: MediaItem
+    private var animeMapping: AnimeTmdbMapping? = null
+    private var activeServerId: String = ""
+    private var activeSeason: Int = 1
+    private var activeEpisode: Int = 1
+    private var animeDub: Boolean = false
+    private var currentEmbedUrl: String? = null
+
+    private val detectedMediaStreams: MutableSet<String> =
+        Collections.synchronizedSet(LinkedHashSet<String>())
+
+    private lateinit var rootContainer: FrameLayout
+    private lateinit var webView: WebView
+    private lateinit var playerPlaceholder: LinearLayout
+    private lateinit var playerProgress: ProgressBar
+    private lateinit var topTitleView: TextView
+    private lateinit var saveBtn: Button
+    private lateinit var downloadBtn: Button
+    private lateinit var serverStrip: LinearLayout
+    private lateinit var episodeControlsContainer: LinearLayout
+    private lateinit var detailsView: TextView
+    private lateinit var shieldStatusView: TextView
+
+    private var fullscreenContainer: FrameLayout? = null
+    private var customViewCallback: WebChromeClient.CustomViewCallback? = null
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = Color.parseColor(UiHelpers.COLOR_BG)
+        window.navigationBarColor = Color.parseColor(UiHelpers.COLOR_BG)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
+
+        repo = CatalogRepository(this)
+        userStore = UserStore(this)
+
+        val rawJson = intent.getStringExtra("media_json")
+        item = runCatching {
+            if (!rawJson.isNullOrBlank()) MediaItem.fromJson(JSONObject(rawJson)) else CuratedCatalog.HERO_MOVIE
+        }.getOrDefault(CuratedCatalog.HERO_MOVIE)
+
+        activeServerId = when (item.mediaType) {
+            "anime" -> StreamSources.ANIME_SERVERS.first().id
+            "tv" -> StreamSources.TV_SERVERS.first().id
+            else -> StreamSources.MOVIE_SERVERS.first().id
+        }
+
+        rootContainer = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor(UiHelpers.COLOR_BG))
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
+
+        val mainCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        // Top Bar
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(UiHelpers.dp(this@PlayerActivity, 10), UiHelpers.dp(this@PlayerActivity, 8), UiHelpers.dp(this@PlayerActivity, 10), UiHelpers.dp(this@PlayerActivity, 8))
+        }
+        val backBtn = Button(this).apply {
+            text = "← Back"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, 8, this@PlayerActivity, UiHelpers.COLOR_BORDER)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiHelpers.dp(this@PlayerActivity, 36)).apply {
+                setMargins(0, 0, UiHelpers.dp(this@PlayerActivity, 8), 0)
+            }
+            setOnClickListener { finish() }
+        }
+        topTitleView = TextView(this).apply {
+            text = item.title
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTypeface(typeface, Typeface.BOLD)
+            isSingleLine = true
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        saveBtn = Button(this).apply {
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            textSize = 11.5f
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiHelpers.dp(this@PlayerActivity, 36)).apply {
+                setMargins(UiHelpers.dp(this@PlayerActivity, 6), 0, 0, 0)
+            }
+            setOnClickListener {
+                userStore.toggleWatchlist(item)
+                updateSaveButton()
+            }
+        }
+        downloadBtn = Button(this).apply {
+            text = "Download"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            textSize = 11.5f
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_ACCENT, 8, this@PlayerActivity)
+            setPadding(UiHelpers.dp(this@PlayerActivity, 10), 0, UiHelpers.dp(this@PlayerActivity, 10), 0)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiHelpers.dp(this@PlayerActivity, 36)).apply {
+                setMargins(UiHelpers.dp(this@PlayerActivity, 6), 0, 0, 0)
+            }
+            setOnClickListener { showDownloadSheet() }
+        }
+        topBar.addView(backBtn)
+        topBar.addView(topTitleView)
+        topBar.addView(saveBtn)
+        topBar.addView(downloadBtn)
+        mainCol.addView(topBar)
+
+        // 16:9 Player Frame
+        val playerHeight = ((resources.displayMetrics.widthPixels) * 9f / 16f).toInt().coerceAtLeast(UiHelpers.dp(this, 210))
+        val playerBox = FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, playerHeight)
+        }
+
+        webView = WebView(this).apply {
+            setBackgroundColor(Color.BLACK)
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+        configurePlayerWebView(webView)
+
+        playerPlaceholder = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.parseColor("#0B0B0E"))
+            setPadding(UiHelpers.dp(this@PlayerActivity, 20), UiHelpers.dp(this@PlayerActivity, 20), UiHelpers.dp(this@PlayerActivity, 20), UiHelpers.dp(this@PlayerActivity, 20))
+            visibility = View.GONE
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        playerProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progressTintList = ColorStateList.valueOf(Color.parseColor(UiHelpers.COLOR_ACCENT))
+            progressBackgroundTintList = ColorStateList.valueOf(Color.parseColor("#18181B"))
+            visibility = View.GONE
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                UiHelpers.dp(this@PlayerActivity, 3),
+                Gravity.TOP
+            )
+        }
+
+        playerBox.addView(webView)
+        playerBox.addView(playerPlaceholder)
+        playerBox.addView(playerProgress)
+        mainCol.addView(playerBox)
+
+        // Scrollable controls & details below player
+        val belowScroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+        val belowCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(UiHelpers.dp(this@PlayerActivity, 14), UiHelpers.dp(this@PlayerActivity, 12), UiHelpers.dp(this@PlayerActivity, 14), UiHelpers.dp(this@PlayerActivity, 24))
+        }
+
+        val serverHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, UiHelpers.dp(this@PlayerActivity, 8))
+        }
+        serverHeader.addView(TextView(this).apply {
+            text = "Stream Servers (Popup-Blocked)"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+            setTypeface(typeface, Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        serverHeader.addView(TextView(this).apply {
+            text = "Reload"
+            setTextColor(Color.parseColor("#FB7185"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(UiHelpers.dp(this@PlayerActivity, 10), UiHelpers.dp(this@PlayerActivity, 4), UiHelpers.dp(this@PlayerActivity, 4), UiHelpers.dp(this@PlayerActivity, 4))
+            setOnClickListener { loadCurrentStream() }
+        })
+        belowCol.addView(serverHeader)
+
+        serverStrip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        belowCol.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            setPadding(0, 0, 0, UiHelpers.dp(this@PlayerActivity, 12))
+            addView(serverStrip)
+        })
+
+        shieldStatusView = TextView(this).apply {
+            setTextColor(Color.parseColor("#34D399"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setPadding(0, 0, 0, UiHelpers.dp(this@PlayerActivity, 12))
+        }
+        belowCol.addView(shieldStatusView)
+
+        episodeControlsContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, 0, UiHelpers.dp(this@PlayerActivity, 12))
+        }
+        belowCol.addView(episodeControlsContainer)
+
+        detailsView = TextView(this).apply {
+            setTextColor(Color.parseColor("#D4D4D8"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setLineSpacing(UiHelpers.dp(this@PlayerActivity, 4).toFloat(), 1f)
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, 12, this@PlayerActivity, UiHelpers.COLOR_BORDER)
+            setPadding(UiHelpers.dp(this@PlayerActivity, 14), UiHelpers.dp(this@PlayerActivity, 14), UiHelpers.dp(this@PlayerActivity, 14), UiHelpers.dp(this@PlayerActivity, 14))
+        }
+        belowCol.addView(detailsView)
+
+        belowScroll.addView(belowCol)
+        mainCol.addView(belowScroll)
+        rootContainer.addView(mainCol)
+        setContentView(rootContainer)
+
+        setupBackHandler()
+        updateSaveButton()
+        renderServerChips()
+        renderEpisodeControls()
+        renderDetails()
+        updateShieldCounter()
+        loadCurrentStream()
+        resolveMetadataOnDevice()
+    }
+
+    private fun updateSaveButton() {
+        val saved = userStore.isSaved(item.imdbId)
+        saveBtn.text = if (saved) "✓ Saved" else "+ Save"
+        saveBtn.background = UiHelpers.roundedBg(
+            if (saved) "#1F2937" else UiHelpers.COLOR_SURFACE,
+            8,
+            this,
+            UiHelpers.COLOR_BORDER
+        )
+    }
+
+    private fun updateShieldCounter() {
+        val streamCount = detectedMediaStreams.size
+        downloadBtn.text = if (streamCount > 0) "Download ($streamCount)" else "Download"
+        shieldStatusView.text =
+            "Native Ad & Popup Shield Active · ${AdBlocker.blockedCounter.get()} ad/tracker requests blocked · Direct device streaming"
+    }
+
+    private fun resolveMetadataOnDevice() {
+        if (item.mediaType == "anime") {
+            val alId = item.resolvedAnilistId()
+            repo.runAsync({
+                val mapping = repo.fetchAnimeMapping(alId)
+                val full = if (item.synopsis.isNullOrBlank() || item.episodes.isEmpty()) {
+                    repo.fetchAnimeById(alId)
+                } else null
+                mapping to full
+            }) { (mapping, full) ->
+                if (mapping != null) animeMapping = mapping
+                if (full != null) {
+                    item = item.copy(
+                        title = full.title.ifBlank { item.title },
+                        synopsis = item.synopsis ?: full.synopsis,
+                        rating = item.rating ?: full.rating,
+                        posterUrl = item.posterUrl ?: full.posterUrl,
+                        backdropUrl = item.backdropUrl ?: full.backdropUrl,
+                        totalEpisodes = item.totalEpisodes ?: full.totalEpisodes,
+                        episodes = if (item.episodes.isNotEmpty()) item.episodes else full.episodes
+                    )
+                    topTitleView.text = item.title
+                    renderEpisodeControls()
+                    renderDetails()
+                }
+            }
+            return
+        }
+
+        val needsDetails = item.tmdbId.isNullOrBlank() || item.synopsis.isNullOrBlank() ||
+            (item.mediaType == "tv" && item.episodes.isEmpty())
+        if (!needsDetails || !item.imdbId.startsWith("tt", true)) return
+
+        repo.runAsync({
+            repo.fetchDetails(item.imdbId, item.mediaType)
+        }) { remote ->
+            if (remote != null) {
+                val hadNoTmdb = item.tmdbId.isNullOrBlank() && !remote.tmdbId.isNullOrBlank()
+                val prevType = item.mediaType
+                val nextType = if (item.mediaType == "tv" || remote.mediaType == "tv") "tv" else "movie"
+                item = item.copy(
+                    tmdbId = item.tmdbId ?: remote.tmdbId,
+                    mediaType = nextType,
+                    title = if (item.title.startsWith("IMDb Feature", true)) remote.title else item.title,
+                    year = item.year ?: remote.year,
+                    runtime = item.runtime ?: remote.runtime,
+                    genres = if (item.genres.size > 1) item.genres else remote.genres,
+                    director = item.director ?: remote.director,
+                    cast = item.cast.ifBlank { remote.cast },
+                    synopsis = item.synopsis ?: remote.synopsis,
+                    rating = item.rating ?: remote.rating,
+                    posterUrl = item.posterUrl ?: remote.posterUrl,
+                    backdropUrl = item.backdropUrl ?: remote.backdropUrl,
+                    languages = if (item.languages.isNotEmpty()) item.languages else remote.languages,
+                    regions = if (item.regions.isNotEmpty()) item.regions else remote.regions,
+                    episodes = if (item.episodes.isNotEmpty()) item.episodes else remote.episodes
+                )
+                if (prevType != "tv" && nextType == "tv") {
+                    activeServerId = StreamSources.TV_SERVERS.first().id
+                }
+                topTitleView.text = item.title
+                renderServerChips()
+                renderEpisodeControls()
+                renderDetails()
+                if (hadNoTmdb || currentEmbedUrl == null || (prevType != nextType)) {
+                    loadCurrentStream()
+                }
+            }
+        }
+    }
+
+    private fun renderServerChips() {
+        serverStrip.removeAllViews()
+        val servers = when (item.mediaType) {
+            "anime" -> StreamSources.ANIME_SERVERS
+            "tv" -> StreamSources.TV_SERVERS
+            else -> StreamSources.MOVIE_SERVERS
+        }
+        servers.forEach { srv ->
+            serverStrip.addView(UiHelpers.makeChipButton(this, srv.label, srv.id == activeServerId) {
+                activeServerId = srv.id
+                renderServerChips()
+                loadCurrentStream()
+            })
+        }
+        if (item.mediaType == "anime") {
+            serverStrip.addView(UiHelpers.makeChipButton(this, if (animeDub) "Audio: DUB" else "Audio: SUB", animeDub) {
+                animeDub = !animeDub
+                renderServerChips()
+                loadCurrentStream()
+            })
+        }
+    }
+
+    private fun renderEpisodeControls() {
+        episodeControlsContainer.removeAllViews()
+        if (item.mediaType != "tv" && item.mediaType != "anime") return
+
+        val seasons = if (item.mediaType == "tv" && item.episodes.isNotEmpty()) {
+            item.episodes.map { it.season }.distinct().sorted()
+        } else {
+            listOf(1)
+        }
+
+        if (item.mediaType == "tv" && seasons.size > 1) {
+            val seasonRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            seasons.forEach { s ->
+                seasonRow.addView(UiHelpers.makeChipButton(this, "Season $s", s == activeSeason) {
+                    activeSeason = s
+                    activeEpisode = 1
+                    renderEpisodeControls()
+                    loadCurrentStream()
+                })
+            }
+            episodeControlsContainer.addView(HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                setPadding(0, 0, 0, UiHelpers.dp(this@PlayerActivity, 8))
+                addView(seasonRow)
+            })
+        }
+
+        val epRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val epsForSeason = if (item.mediaType == "anime") {
+            val total = (item.totalEpisodes ?: item.episodes.size).coerceAtLeast(12).coerceAtMost(200)
+            (1..total).map { EpisodeInfo(1, it, "Ep $it") }
+        } else {
+            item.episodes.filter { it.season == activeSeason }.ifEmpty {
+                (1..20).map { EpisodeInfo(activeSeason, it, "Ep $it") }
+            }
+        }
+
+        epsForSeason.forEach { ep ->
+            val label = if (item.mediaType == "tv") "E${ep.episode}" else "Ep ${ep.episode}"
+            epRow.addView(UiHelpers.makeChipButton(this, label, ep.episode == activeEpisode) {
+                activeEpisode = ep.episode
+                renderEpisodeControls()
+                loadCurrentStream()
+            })
+        }
+        episodeControlsContainer.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(epRow)
+        })
+    }
+
+    private fun renderDetails() {
+        val metaLine = listOfNotNull(
+            item.year?.toString(),
+            item.runtime,
+            item.rating?.let { String.format(Locale.US, "★ %.1f", it) },
+            item.genres.joinToString(", ").takeIf { it.isNotEmpty() }
+        ).joinToString(" · ")
+        val sb = StringBuilder()
+        if (metaLine.isNotEmpty()) sb.append(metaLine).append("\n\n")
+        if (!item.synopsis.isNullOrBlank()) sb.append(item.synopsis).append("\n\n")
+        if (!item.director.isNullOrBlank()) sb.append("Director / Studio: ").append(item.director).append("\n")
+        if (item.cast.isNotBlank()) sb.append("Cast: ").append(item.cast).append("\n")
+        sb.append("ID: ").append(item.imdbId)
+        if (!item.tmdbId.isNullOrBlank()) sb.append(" · TMDB: ").append(item.tmdbId)
+        detailsView.text = sb.toString().trim()
+    }
+
+    private fun loadCurrentStream() {
+        detectedMediaStreams.clear()
+        updateShieldCounter()
+
+        val url = when (item.mediaType) {
+            "anime" -> StreamSources.getAnimeEmbedUrl(item, activeEpisode, animeDub)
+            "tv" -> StreamSources.getTvEmbedUrl(activeServerId, item, activeSeason, activeEpisode)
+            else -> StreamSources.getMovieEmbedUrl(activeServerId, item)
+        }
+        currentEmbedUrl = url
+
+        if (url != null) {
+            playerPlaceholder.visibility = View.GONE
+            webView.visibility = View.VISIBLE
+            playerProgress.progress = 15
+            playerProgress.visibility = View.VISIBLE
+            webView.loadUrl(url)
+        } else {
+            showMissingTmdbFallback()
+        }
+    }
+
+    private fun showMissingTmdbFallback() {
+        webView.visibility = View.GONE
+        playerProgress.visibility = View.GONE
+        playerPlaceholder.visibility = View.VISIBLE
+        playerPlaceholder.removeAllViews()
+
+        playerPlaceholder.addView(TextView(this).apply {
+            text = "TMDB ID needed for this server"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+        })
+        playerPlaceholder.addView(TextView(this).apply {
+            text = "Switch to Server 2 · MultiEmbed (uses IMDb ID directly) or enter a TMDB ID below."
+            setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT_MUTED))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            gravity = Gravity.CENTER
+            setPadding(0, UiHelpers.dp(this@PlayerActivity, 6), 0, UiHelpers.dp(this@PlayerActivity, 12))
+        })
+
+        val switchBtn = Button(this).apply {
+            text = "Switch to Server 2 · MultiEmbed"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_ACCENT, 8, this@PlayerActivity)
+            setPadding(UiHelpers.dp(this@PlayerActivity, 14), 0, UiHelpers.dp(this@PlayerActivity, 14), 0)
+            setOnClickListener {
+                activeServerId = if (item.mediaType == "tv") "multiembed-tv" else "multiembed-movie"
+                renderServerChips()
+                loadCurrentStream()
+            }
+        }
+        playerPlaceholder.addView(switchBtn)
+
+        val tmdbRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, UiHelpers.dp(this@PlayerActivity, 10), 0, 0)
+        }
+        val tmdbInput = EditText(this).apply {
+            hint = "TMDB ID (e.g. 27205)"
+            setHintTextColor(Color.parseColor("#71717A"))
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            inputType = InputType.TYPE_CLASS_NUMBER
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, 8, this@PlayerActivity, UiHelpers.COLOR_BORDER)
+            setPadding(UiHelpers.dp(this@PlayerActivity, 10), UiHelpers.dp(this@PlayerActivity, 6), UiHelpers.dp(this@PlayerActivity, 10), UiHelpers.dp(this@PlayerActivity, 6))
+            layoutParams = LinearLayout.LayoutParams(UiHelpers.dp(this@PlayerActivity, 150), UiHelpers.dp(this@PlayerActivity, 36)).apply {
+                setMargins(0, 0, UiHelpers.dp(this@PlayerActivity, 8), 0)
+            }
+        }
+        val applyBtn = Button(this).apply {
+            text = "Load"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, 8, this@PlayerActivity, UiHelpers.COLOR_BORDER)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiHelpers.dp(this@PlayerActivity, 36))
+            setOnClickListener {
+                val tid = tmdbInput.text?.toString()?.filter { it.isDigit() }.orEmpty()
+                if (tid.isNotEmpty()) {
+                    item = item.copy(tmdbId = tid)
+                    renderDetails()
+                    loadCurrentStream()
+                }
+            }
+        }
+        tmdbRow.addView(tmdbInput)
+        tmdbRow.addView(applyBtn)
+        playerPlaceholder.addView(tmdbRow)
+    }
+
+    // ==================== NATIVE DEVICE DOWNLOADS SHEET ====================
+
+    private fun showDownloadSheet() {
+        val sheet = BottomSheetDialog(this)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor(UiHelpers.COLOR_SURFACE))
+            setPadding(UiHelpers.dp(this@PlayerActivity, 18), UiHelpers.dp(this@PlayerActivity, 18), UiHelpers.dp(this@PlayerActivity, 18), UiHelpers.dp(this@PlayerActivity, 24))
+        }
+
+        box.addView(TextView(this).apply {
+            text = "Download on Device — ${item.title}"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16.5f)
+            setTypeface(typeface, Typeface.BOLD)
+        })
+        box.addView(TextView(this).apply {
+            text = "All mirror requests & downloads run directly from your phone with ad/popup blocking active."
+            setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT_MUTED))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setPadding(0, UiHelpers.dp(this@PlayerActivity, 4), 0, UiHelpers.dp(this@PlayerActivity, 14))
+        })
+
+        val streamripUrl = StreamSources.getStreamripUrl(item, activeSeason, activeEpisode, animeMapping)
+        if (streamripUrl != null) {
+            box.addView(Button(this).apply {
+                text = "Open Streamrip Mirrors (Ad-Blocked In-App)"
+                isAllCaps = false
+                setTextColor(Color.WHITE)
+                textSize = 13f
+                background = UiHelpers.roundedBg(UiHelpers.COLOR_ACCENT, 10, this@PlayerActivity)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, UiHelpers.dp(this@PlayerActivity, 44)).apply {
+                    setMargins(0, 0, 0, UiHelpers.dp(this@PlayerActivity, 10))
+                }
+                setOnClickListener {
+                    sheet.dismiss()
+                    openInAppDownloadBrowser(streamripUrl, "Streamrip Mirrors")
+                }
+            })
+        }
+
+        val vidriftUrl = StreamSources.getVidriftDownloadUrl(item, activeSeason, activeEpisode, animeDub)
+        if (vidriftUrl != null) {
+            box.addView(Button(this).apply {
+                text = "Open Vidrift Direct Files (Ad-Blocked In-App)"
+                isAllCaps = false
+                setTextColor(Color.WHITE)
+                textSize = 13f
+                background = UiHelpers.roundedBg(UiHelpers.COLOR_BG, 10, this@PlayerActivity, UiHelpers.COLOR_BORDER)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, UiHelpers.dp(this@PlayerActivity, 44)).apply {
+                    setMargins(0, 0, 0, UiHelpers.dp(this@PlayerActivity, 12))
+                }
+                setOnClickListener {
+                    sheet.dismiss()
+                    openInAppDownloadBrowser(vidriftUrl, "Vidrift Files")
+                }
+            })
+        }
+
+        // Direct Sniffed Streams Section
+        val captured = detectedMediaStreams.toList()
+        box.addView(TextView(this).apply {
+            text = if (captured.isEmpty()) {
+                "Direct Streams Captured from Player (Play video for 3s to detect .mp4 / .m3u8)"
+            } else {
+                "Direct Streams Captured by Phone (${captured.size})"
+            }
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(0, UiHelpers.dp(this@PlayerActivity, 4), 0, UiHelpers.dp(this@PlayerActivity, 8))
+        })
+
+        captured.take(6).forEach { mediaUrl ->
+            val cleanExt = mediaUrl.substringBefore('?').substringAfterLast('.', "stream").uppercase(Locale.US)
+            val isHls = cleanExt == "M3U8" || cleanExt == "MPD"
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = UiHelpers.roundedBg(UiHelpers.COLOR_BG, 8, this@PlayerActivity, UiHelpers.COLOR_BORDER)
+                setPadding(UiHelpers.dp(this@PlayerActivity, 10), UiHelpers.dp(this@PlayerActivity, 8), UiHelpers.dp(this@PlayerActivity, 10), UiHelpers.dp(this@PlayerActivity, 8))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    setMargins(0, 0, 0, UiHelpers.dp(this@PlayerActivity, 6))
+                }
+            }
+            row.addView(TextView(this).apply {
+                text = "[$cleanExt] ${mediaUrl.take(48)}..."
+                setTextColor(Color.parseColor("#D4D4D8"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                isSingleLine = true
+                ellipsize = TextUtils.TruncateAt.MIDDLE
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            row.addView(Button(this).apply {
+                text = if (isHls) "Open / Copy" else "Download"
+                isAllCaps = false
+                setTextColor(Color.WHITE)
+                textSize = 11f
+                background = UiHelpers.roundedBg(UiHelpers.COLOR_ACCENT, 6, this@PlayerActivity)
+                setPadding(UiHelpers.dp(this@PlayerActivity, 10), 0, UiHelpers.dp(this@PlayerActivity, 10), 0)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiHelpers.dp(this@PlayerActivity, 32))
+                setOnClickListener {
+                    if (isHls) {
+                        UiHelpers.copyToClipboard(this@PlayerActivity, "Stream URL", mediaUrl)
+                        runCatching {
+                            startActivity(Intent(Intent.ACTION_VIEW).apply {
+                                setDataAndType(Uri.parse(mediaUrl), "video/*")
+                            })
+                        }
+                    } else {
+                        UiHelpers.enqueueDeviceDownload(
+                            context = this@PlayerActivity,
+                            url = mediaUrl,
+                            titleHint = item.title,
+                            referer = currentEmbedUrl
+                        )
+                    }
+                }
+            })
+            box.addView(row)
+        }
+
+        sheet.setContentView(box)
+        sheet.show()
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun openInAppDownloadBrowser(startUrl: String, sheetTitle: String) {
+        val dialog = Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor(UiHelpers.COLOR_BG))
+        }
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Color.parseColor(UiHelpers.COLOR_SURFACE))
+            setPadding(UiHelpers.dp(this@PlayerActivity, 12), UiHelpers.dp(this@PlayerActivity, 10), UiHelpers.dp(this@PlayerActivity, 12), UiHelpers.dp(this@PlayerActivity, 10))
+        }
+        header.addView(TextView(this).apply {
+            text = "$sheetTitle · Ad-Blocked"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTypeface(typeface, Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        header.addView(Button(this).apply {
+            text = "Close"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_ACCENT, 8, this@PlayerActivity)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiHelpers.dp(this@PlayerActivity, 34))
+            setOnClickListener { dialog.dismiss() }
+        })
+
+        val portalWeb = WebView(this).apply {
+            setBackgroundColor(Color.parseColor(UiHelpers.COLOR_BG))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+        configurePlayerWebView(portalWeb, isDownloadPortal = true)
+        portalWeb.loadUrl(startUrl)
+
+        container.addView(header)
+        container.addView(portalWeb)
+        dialog.setContentView(container)
+        dialog.setOnDismissListener { portalWeb.destroy() }
+        dialog.show()
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun configurePlayerWebView(targetWeb: WebView, isDownloadPortal: Boolean = false) {
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(targetWeb, true)
+
+        targetWeb.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            cacheMode = WebSettings.LOAD_DEFAULT
+            mediaPlaybackRequiresUserGesture = false
+            setSupportMultipleWindows(false)
+            javaScriptCanOpenWindowsAutomatically = false
+            allowFileAccess = false
+            allowContentAccess = true
+            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            loadWithOverviewMode = true
+            useWideViewPort = true
+            userAgentString = userAgentString
+                .replace("; wv)", ")")
+                .replace("; wv;", ";")
+        }
+
+        targetWeb.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): WebResourceResponse? {
+                val uri = request?.url
+                if (AdBlocker.shouldBlockRequest(uri)) {
+                    if (!isDownloadPortal) {
+                        runOnUiThread { updateShieldCounter() }
+                    }
+                    return AdBlocker.emptyResponse()
+                }
+                if (!isDownloadPortal && AdBlocker.isDirectMediaStreamUrl(uri) && detectedMediaStreams.size < 12) {
+                    if (detectedMediaStreams.add(uri.toString())) {
+                        runOnUiThread { updateShieldCounter() }
+                    }
+                }
+                return super.shouldInterceptRequest(view, request)
+            }
+
+            override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): Boolean {
+                val uri = request?.url ?: return false
+                val scheme = uri.scheme?.lowercase(Locale.US) ?: ""
+                if (scheme != "http" && scheme != "https") return true
+                if (AdBlocker.shouldBlockRequest(uri)) return true
+
+                if (AdBlocker.isDownloadableFileUrl(uri)) {
+                    UiHelpers.enqueueDeviceDownload(
+                        context = this@PlayerActivity,
+                        url = uri.toString(),
+                        titleHint = item.title,
+                        userAgent = targetWeb.settings.userAgentString,
+                        referer = targetWeb.url ?: currentEmbedUrl
+                    )
+                    return true
+                }
+
+                if (request.isForMainFrame) {
+                    if (AdBlocker.isAllowedNavigationHost(uri.host) || request.isRedirect) {
+                        return false
+                    }
+                    // Block popunder main-frame ad redirects
+                    AdBlocker.blockedCounter.incrementAndGet()
+                    runOnUiThread { updateShieldCounter() }
+                    return true
+                }
+                return false
+            }
+
+            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                view?.evaluateJavascript(AdBlocker.POPUP_GUARD_JS, null)
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                if (!isDownloadPortal) playerProgress.visibility = View.GONE
+                view?.evaluateJavascript(AdBlocker.POPUP_GUARD_JS, null)
+            }
+        }
+
+        targetWeb.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                super.onProgressChanged(view, newProgress)
+                if (isDownloadPortal) return
+                if (newProgress in 1..99) {
+                    playerProgress.visibility = View.VISIBLE
+                    playerProgress.progress = newProgress
+                } else if (newProgress >= 100) {
+                    playerProgress.visibility = View.GONE
+                }
+            }
+
+            override fun onCreateWindow(
+                view: WebView?,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: Message?
+            ): Boolean {
+                // Reject popup tabs natively across all 7 servers without iframe sandbox
+                AdBlocker.blockedCounter.incrementAndGet()
+                runOnUiThread { updateShieldCounter() }
+                return false
+            }
+
+            override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                if (isDownloadPortal || fullscreenContainer != null) {
+                    callback?.onCustomViewHidden()
+                    return
+                }
+                val container = FrameLayout(this@PlayerActivity).apply {
+                    setBackgroundColor(Color.BLACK)
+                    layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                    )
+                    addView(view)
+                }
+                fullscreenContainer = container
+                customViewCallback = callback
+                rootContainer.addView(container)
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                setFullscreenSystemBars(true)
+            }
+
+            override fun onHideCustomView() {
+                fullscreenContainer?.let { rootContainer.removeView(it) }
+                fullscreenContainer = null
+                customViewCallback?.onCustomViewHidden()
+                customViewCallback = null
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                setFullscreenSystemBars(false)
+            }
+        }
+
+        targetWeb.setDownloadListener { url, ua, contentDisposition, mimetype, _ ->
+            UiHelpers.enqueueDeviceDownload(
+                context = this,
+                url = url,
+                titleHint = item.title,
+                userAgent = ua,
+                referer = targetWeb.url ?: currentEmbedUrl,
+                mimeType = mimetype,
+                contentDisposition = contentDisposition
+            )
+        }
+    }
+
+    private fun setFullscreenSystemBars(fullscreen: Boolean) {
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        if (fullscreen) {
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    private fun setupBackHandler() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (fullscreenContainer != null) {
+                    webView.webChromeClient?.onHideCustomView()
+                    return
+                }
+                if (webView.canGoBack()) {
+                    webView.goBack()
+                    return
+                }
+                isEnabled = false
+                onBackPressedDispatcher.onBackPressed()
+            }
+        })
+    }
+
+    override fun onPause() {
+        webView.onPause()
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        webView.onResume()
+    }
+
+    override fun onDestroy() {
+        webView.destroy()
+        super.onDestroy()
+    }
+}

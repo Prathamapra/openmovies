@@ -6,6 +6,7 @@ interface Env {
   OMDB_API_KEY?: string;
   GEMINI_API_KEY?: string;
   APP_URL?: string;
+  ANDROID_APK_URL?: string;
   NODE_ENV?: string;
   DISABLE_HMR?: string;
 }

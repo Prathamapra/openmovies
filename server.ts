@@ -12,9 +12,11 @@ import {
 
 export interface WorkerEnv {
   DB?: D1Database;
+  ASSETS?: Fetcher;
   OMDB_API_KEY?: string;
   GEMINI_API_KEY?: string;
   APP_URL?: string;
+  ANDROID_APK_URL?: string;
 }
 
 const app = new Hono<{ Bindings: WorkerEnv }>();
@@ -296,6 +298,146 @@ app.get('/api/android-kotlin.zip', (c) => {
       'Cache-Control': 'no-store',
     },
   });
+});
+
+interface ApkManifest {
+  apkUrl?: string;
+  directPath?: string;
+  version?: string;
+  builtAt?: string;
+}
+
+function sanitizeSafeApkHref(raw?: string): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+async function readApkManifestFromAssets(
+  assets: Fetcher | undefined,
+  requestUrl: string
+): Promise<ApkManifest | null> {
+  if (!assets) return null;
+  try {
+    const manifestUrl = new URL('/apk-manifest.json', requestUrl);
+    const res = await assets.fetch(new Request(manifestUrl.toString()));
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (!res.ok || !ct.includes('application/json')) return null;
+    const data = (await res.json()) as ApkManifest;
+    return data && typeof data === 'object' ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchStaticApkFromAssets(
+  assets: Fetcher | undefined,
+  requestUrl: string,
+  method: 'GET' | 'HEAD' = 'GET'
+): Promise<Response | null> {
+  if (!assets) return null;
+  try {
+    const apkAssetUrl = new URL('/OpenMovies.apk', requestUrl);
+    const res = await assets.fetch(new Request(apkAssetUrl.toString(), { method }));
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    // Guard against SPA not_found_handling returning index.html with HTTP 200
+    if (!res.ok || ct.includes('text/html')) {
+      return null;
+    }
+    return res;
+  } catch {
+    return null;
+  }
+}
+
+app.get('/api/apk-status', async (c) => {
+  const envApkUrl = sanitizeSafeApkHref(c.env?.ANDROID_APK_URL);
+  const manifest = await readApkManifestFromAssets(c.env?.ASSETS, c.req.url);
+  const staticHead = await fetchStaticApkFromAssets(c.env?.ASSETS, c.req.url, 'HEAD');
+
+  if (staticHead) {
+    return c.json({
+      available: true,
+      downloadUrl: '/api/android.apk',
+      version: manifest?.version || '1.0.1',
+      builtAt: manifest?.builtAt || null,
+      source: 'cloudflare-asset',
+    });
+  }
+
+  if (envApkUrl) {
+    return c.json({
+      available: true,
+      downloadUrl: '/api/android.apk',
+      version: manifest?.version || null,
+      builtAt: manifest?.builtAt || null,
+      source: 'env',
+    });
+  }
+
+  const manifestApkUrl = sanitizeSafeApkHref(manifest?.apkUrl);
+  if (manifestApkUrl) {
+    return c.json({
+      available: true,
+      downloadUrl: '/api/android.apk',
+      version: manifest?.version || null,
+      builtAt: manifest?.builtAt || null,
+      source: 'manifest',
+    });
+  }
+
+  return c.json({
+    available: false,
+    downloadUrl: null,
+    version: null,
+    builtAt: null,
+    source: 'none',
+  });
+});
+
+app.get('/api/android.apk', async (c) => {
+  const staticRes = await fetchStaticApkFromAssets(c.env?.ASSETS, c.req.url, 'GET');
+  if (staticRes) {
+    const headers = new Headers(staticRes.headers);
+    headers.set('Content-Type', 'application/vnd.android.package-archive');
+    headers.set('Content-Disposition', 'attachment; filename="OpenMovies.apk"');
+    headers.set('Cache-Control', 'public, max-age=300');
+    return new Response(staticRes.body, {
+      status: 200,
+      headers,
+    });
+  }
+
+  const envApkUrl = sanitizeSafeApkHref(c.env?.ANDROID_APK_URL);
+  if (envApkUrl) {
+    return c.redirect(envApkUrl, 302);
+  }
+
+  const manifest = await readApkManifestFromAssets(c.env?.ASSETS, c.req.url);
+  const manifestApkUrl = sanitizeSafeApkHref(manifest?.apkUrl);
+  if (manifestApkUrl) {
+    return c.redirect(manifestApkUrl, 302);
+  }
+
+  return c.json(
+    {
+      error:
+        'OpenMovies.apk has not been published yet. Run Actions → Build Android APK on GitHub or build the Kotlin project in Android Studio.',
+    },
+    404
+  );
 });
 
 export default app;

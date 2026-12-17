@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Bookmark, Globe, Play, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Bookmark, Download, Globe, Play, ShieldCheck } from 'lucide-react';
 import { CURATED_ANIME, CURATED_MOVIES, CURATED_TV_SHOWS, HERO_MOVIE } from '../data/movies';
 import { Movie } from '../types/movie';
 import { MoviePoster } from '../components/MoviePoster';
 import { BrowserBlockerPanel } from '../components/BrowserBlockerPanel';
+import { useApkStatus } from '../hooks/useApkStatus';
 
 interface HomePageProps {
   onPlayMovie: (movie: Movie) => void;
@@ -52,6 +53,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [newReleases, setNewReleases] = useState<Movie[]>([]);
   const [topRatedWeb, setTopRatedWeb] = useState<Movie[]>([]);
   const [loadingFeeds, setLoadingFeeds] = useState(true);
+  const apkStatus = useApkStatus();
   const [blockerHidden, setBlockerHidden] = useState<boolean>(() => {
     try {
       return localStorage.getItem('openmovies_home_blocker_hidden') === 'true';
@@ -251,18 +253,30 @@ export const HomePage: React.FC<HomePageProps> = ({
             onDismiss={() => handleToggleHomeBlocker(true)}
           />
         ) : (
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-zinc-800/70 bg-[#111114]/70 px-4 py-2.5 text-xs text-zinc-400">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800/70 bg-[#111114]/70 px-4 py-2.5 text-xs text-zinc-400">
             <span className="inline-flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-[#E11D48] shrink-0" />
               Stop popup ads on all servers without sandboxing
             </span>
-            <button
-              type="button"
-              onClick={() => handleToggleHomeBlocker(false)}
-              className="font-medium text-zinc-200 hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              Get Popup Blocker
-            </button>
+            <div className="flex items-center gap-3 shrink-0">
+              {apkStatus.available && apkStatus.downloadUrl && (
+                <a
+                  href={apkStatus.downloadUrl}
+                  download="OpenMovies.apk"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#E11D48] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#BE123C] transition-colors whitespace-nowrap"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Download Android APK
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => handleToggleHomeBlocker(false)}
+                className="font-medium text-zinc-200 hover:text-white transition-colors whitespace-nowrap shrink-0"
+              >
+                {apkStatus.available ? 'Blocker Setup' : 'Get Blocker & Android APK'}
+              </button>
+            </div>
           </div>
         )}
 

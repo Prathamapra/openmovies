@@ -1,18 +1,13 @@
-# Open Movies — Android Kotlin App (Built-in Ad & Popup Blocker)
+# Open Movies — Standalone Native Android App (Kotlin)
 
-Pre-configured for: `https://openmovies.thamapra.workers.dev`
+A 100% self-contained Android app with built-in catalog discovery, on-device JSON & poster caching, native device-side downloads, all 7 stream servers, and built-in ad & popup blocking without relying on the website.
 
-## Why it stops popups without iframe sandboxing
-1. `WebViewClient.shouldInterceptRequest` blocks 50+ popunder, ad, and tracker domains before they load.
-2. `WebChromeClient.onCreateWindow` + `setSupportMultipleWindows(false)` prevents all `window.open` / `_blank` popup tabs across Vidrift, VidSrc, 2Embed, 111Movies, MultiEmbed, and ApiPlayer without adding HTML `sandbox`.
-3. `WebViewClient.shouldOverrideUrlLoading` blocks external popunder/app-store hijacks while keeping stream embeds and downloads working.
+## Architecture
+- **Direct On-Device Catalog**: Fetches Movies, TV Shows, Regional Cinema, and Anime straight from Cinemeta, IMDb, AniList GraphQL, AniZip, and Wikidata on the user's phone.
+- **Efficient Local Caching**: Disk JSON cache with TTL + stale-while-revalidate fallback (`ApiDiskCache`), RAM + disk bitmap cache (`PosterLoader`), and local Watchlist / History persistence (`UserStore`).
+- **Built-In Ad & Popup Blocking (No Sandbox)**: `AdBlocker` intercepts 50+ ad/popunder hosts at request level, blocks `onCreateWindow` popups natively, and injects `POPUP_GUARD_JS`.
+- **On-Device Downloads**: Streamrip mirrors, Vidrift files, and sniffed direct video streams (`.mp4`, `.mkv`, `.m3u8`) are requested directly from the Android device and queued straight to Android `DownloadManager`.
 
-## Publish as an APK file
-
-### Option 1: Build APK cleanly in Android Studio (Desktop)
-1. Open this folder in **Android Studio**.
-2. Go to **Build → Generate Signed App Bundle / APK → APK** (to create a release signing key for publishing) or **Build → Build APK(s)** for quick testing.
-3. Your installable APK outputs at `app/build/outputs/apk/release/OpenMovies-release.apk`.
-
-### Option 2: Automated Cloud APK Build (GitHub Actions)
-If this repo is connected to GitHub, open **Actions → Build Android APK → Run workflow**, optionally pass your Cloudflare URL, and download the signed `OpenMovies.apk` artifact or GitHub Release.
+## Build APK
+- **GitHub Actions**: Run **Actions → Build Android APK → Run workflow**.
+- **Android Studio**: Open this folder → **Build → Build APK(s)**.

@@ -1,194 +1,209 @@
 package com.openmovies.app
 
-import android.annotation.SuppressLint
 import android.app.DownloadManager
-import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
-import android.net.Uri
+import android.graphics.Typeface
 import android.os.Bundle
-import android.os.Environment
-import android.os.Message
 import android.text.InputType
+import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
-import android.webkit.CookieManager
-import android.webkit.URLUtil
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
+import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import com.google.android.material.bottomnavigation.BottomNavigationView
+import com.google.android.material.navigation.NavigationBarView
+import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var rootContainer: FrameLayout
-    private lateinit var webView: WebView
-    private lateinit var progressBar: ProgressBar
-    private lateinit var setupOverlay: LinearLayout
-    private lateinit var statusTitleView: TextView
-    private lateinit var statusDetailView: TextView
-    private lateinit var urlInputView: EditText
+    private lateinit var repo: CatalogRepository
+    private lateinit var posterLoader: PosterLoader
+    private lateinit var userStore: UserStore
 
-    private var fullscreenContainer: FrameLayout? = null
-    private var customViewCallback: WebChromeClient.CustomViewCallback? = null
+    private lateinit var contentHost: FrameLayout
+    private lateinit var bottomNav: BottomNavigationView
 
-    private var activeAppUrl: String = ""
-    private val activeAppHost: String?
-        get() = try {
-            Uri.parse(activeAppUrl).host
-        } catch (_: Exception) {
-            null
-        }
+    // Tab root views
+    private lateinit var homeSwipe: SwipeRefreshLayout
+    private lateinit var discoverRoot: LinearLayout
+    private lateinit var animeRoot: LinearLayout
+    private lateinit var searchRoot: LinearLayout
+    private lateinit var libraryScroll: ScrollView
+
+    // Home widgets
+    private var heroItem: MediaItem = CuratedCatalog.HERO_MOVIE
+    private lateinit var heroBackdrop: ImageView
+    private lateinit var heroTitle: TextView
+    private lateinit var heroMeta: TextView
+    private lateinit var heroSynopsis: TextView
+    private lateinit var heroSaveBtn: Button
+    private lateinit var continueSection: LinearLayout
+    private lateinit var continueAdapter: MediaAdapter
+    private lateinit var trendingMoviesAdapter: MediaAdapter
+    private lateinit var trendingTvAdapter: MediaAdapter
+    private lateinit var trendingAnimeAdapter: MediaAdapter
+    private lateinit var topRatedAdapter: MediaAdapter
+
+    // Discover widgets
+    private var discoverType = "movie"
+    private var discoverFeed = "trending"
+    private var discoverLang = "All"
+    private var discoverRegion = "all"
+    private lateinit var discoverFiltersContainer: LinearLayout
+    private lateinit var discoverAdapter: MediaAdapter
+    private lateinit var discoverProgress: ProgressBar
+    private lateinit var discoverStatusText: TextView
+
+    // Anime widgets
+    private var animeFeed = "trending"
+    private var animeGenre = "All"
+    private lateinit var animeFiltersContainer: LinearLayout
+    private lateinit var animeAdapter: MediaAdapter
+    private lateinit var animeProgress: ProgressBar
+    private lateinit var animeStatusText: TextView
+
+    // Search widgets
+    private lateinit var searchInput: EditText
+    private lateinit var directIdInput: EditText
+    private lateinit var searchAdapter: MediaAdapter
+    private lateinit var searchProgress: ProgressBar
+    private lateinit var searchStatusText: TextView
+
+    // Library widgets
+    private lateinit var libraryDownloadsList: LinearLayout
+    private lateinit var libraryWatchlistSection: LinearLayout
+    private lateinit var libraryWatchlistAdapter: MediaAdapter
+    private lateinit var libraryHistorySection: LinearLayout
+    private lateinit var libraryHistoryAdapter: MediaAdapter
+    private lateinit var libraryStatsText: TextView
 
     companion object {
-        private const val PREFS_NAME = "openmovies_prefs"
-        private const val KEY_SITE_URL = "site_url"
-        private const val DEFAULT_URL = "https://openmovies.thamapra.workers.dev"
+        private const val TAB_HOME = 1
+        private const val TAB_DISCOVER = 2
+        private const val TAB_ANIME = 3
+        private const val TAB_SEARCH = 4
+        private const val TAB_LIBRARY = 5
     }
 
-    private fun dp(value: Int): Int =
-        TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP,
-            value.toFloat(),
-            resources.displayMetrics
-        ).toInt()
-
-    private fun normalizeUrl(raw: String): String {
-        val trimmed = raw.trim()
-        if (trimmed.isEmpty()) return ""
-        return if (trimmed.startsWith("http://", ignoreCase = true) ||
-            trimmed.startsWith("https://", ignoreCase = true)
-        ) {
-            trimmed
-        } else {
-            "https://$trimmed"
-        }
-    }
-
-    @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.statusBarColor = Color.parseColor("#070709")
-        window.navigationBarColor = Color.parseColor("#070709")
+        window.statusBarColor = Color.parseColor(UiHelpers.COLOR_BG)
+        window.navigationBarColor = Color.parseColor(UiHelpers.COLOR_BG)
         WindowInsetsControllerCompat(window, window.decorView).apply {
             isAppearanceLightStatusBars = false
             isAppearanceLightNavigationBars = false
         }
 
-        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val savedUrl = prefs.getString(KEY_SITE_URL, null)?.trim().orEmpty()
-        val compiledUrl = BuildConfig.APP_URL.trim()
-        activeAppUrl = normalizeUrl(
-            when {
-                savedUrl.isNotEmpty() -> savedUrl
-                compiledUrl.isNotEmpty() -> compiledUrl
-                else -> DEFAULT_URL
-            }
-        )
+        repo = CatalogRepository(this)
+        posterLoader = PosterLoader(this)
+        userStore = UserStore(this)
 
-        rootContainer = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#070709"))
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor(UiHelpers.COLOR_BG))
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         }
 
-        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { view, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
         }
 
-        webView = WebView(this).apply {
-            setBackgroundColor(Color.parseColor("#070709"))
-            setLayerType(View.LAYER_TYPE_HARDWARE, null)
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
+        // Top App Header
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Color.parseColor("#E6070709"))
+            setPadding(UiHelpers.dp(this@MainActivity, 16), UiHelpers.dp(this@MainActivity, 10), UiHelpers.dp(this@MainActivity, 16), UiHelpers.dp(this@MainActivity, 10))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        val brandText = TextView(this).apply {
+            text = "OPEN MOVIES"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+            setTypeface(typeface, Typeface.BOLD)
+            letterSpacing = 0.04f
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val standaloneBadge = TextView(this).apply {
+            text = "Native · Ad-Free"
+            setTextColor(Color.parseColor("#FB7185"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTypeface(typeface, Typeface.BOLD)
+            background = UiHelpers.roundedBg("#26E11D48", 6, this@MainActivity, "#4DE11D48")
+            setPadding(UiHelpers.dp(this@MainActivity, 8), UiHelpers.dp(this@MainActivity, 4), UiHelpers.dp(this@MainActivity, 8), UiHelpers.dp(this@MainActivity, 4))
+        }
+        header.addView(brandText)
+        header.addView(standaloneBadge)
+
+        contentHost = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f
             )
         }
 
-        progressBar = ProgressBar(
-            this,
-            null,
-            android.R.attr.progressBarStyleHorizontal
-        ).apply {
-            max = 100
-            progressTintList = ColorStateList.valueOf(Color.parseColor("#E11D48"))
-            progressBackgroundTintList = ColorStateList.valueOf(Color.parseColor("#18181B"))
-            visibility = View.GONE
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                dp(3),
-                Gravity.TOP
+        homeSwipe = buildHomeTab()
+        discoverRoot = buildDiscoverTab()
+        animeRoot = buildAnimeTab()
+        searchRoot = buildSearchTab()
+        libraryScroll = buildLibraryTab()
+
+        contentHost.addView(homeSwipe)
+        contentHost.addView(discoverRoot)
+        contentHost.addView(animeRoot)
+        contentHost.addView(searchRoot)
+        contentHost.addView(libraryScroll)
+
+        bottomNav = BottomNavigationView(this).apply {
+            setBackgroundColor(Color.parseColor("#0B0B0F"))
+            itemIconTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(Color.parseColor(UiHelpers.COLOR_ACCENT), Color.parseColor("#A1A1AA"))
             )
-        }
-
-        setupOverlay = buildSetupOverlay()
-
-        rootContainer.addView(webView)
-        rootContainer.addView(progressBar)
-        rootContainer.addView(setupOverlay)
-        setContentView(rootContainer)
-
-        configureWebView()
-        setupBackHandler()
-
-        if (savedInstanceState != null) {
-            webView.restoreState(savedInstanceState)
-        } else if (activeAppUrl.isBlank()) {
-            showSetupOverlay(
-                title = "Connect Open Movies",
-                detail = "Enter your deployed Open Movies website URL below to start streaming with ad & popup blocking enabled."
-            )
-        } else {
-            loadActiveSite()
-        }
-    }
-
-    private fun buildSetupOverlay(): LinearLayout {
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#070709"))
-            setPadding(dp(24), dp(24), dp(24), dp(24))
-            visibility = View.GONE
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-            )
-        }
-
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(20), dp(20), dp(20))
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#111114"))
-                cornerRadius = dp(14).toFloat()
-                setStroke(dp(1), Color.parseColor("#27272A"))
+            itemTextColor = itemIconTintList
+            labelVisibilityMode = NavigationBarView.LABEL_VISIBILITY_LABELED
+            menu.add(0, TAB_HOME, 0, "Home").setIcon(R.drawable.ic_nav_home)
+            menu.add(0, TAB_DISCOVER, 1, "Discover").setIcon(R.drawable.ic_nav_discover)
+            menu.add(0, TAB_ANIME, 2, "Anime").setIcon(R.drawable.ic_nav_anime)
+            menu.add(0, TAB_SEARCH, 3, "Search").setIcon(R.drawable.ic_nav_search)
+            menu.add(0, TAB_LIBRARY, 4, "Library").setIcon(R.drawable.ic_nav_library)
+            setOnItemSelectedListener { item ->
+                showTab(item.itemId)
+                true
             }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -196,307 +211,787 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        statusTitleView = TextView(this).apply {
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            text = "Connect Open Movies"
-        }
+        root.addView(header)
+        root.addView(contentHost)
+        root.addView(bottomNav)
+        setContentView(root)
 
-        statusDetailView = TextView(this).apply {
-            setTextColor(Color.parseColor("#A1A1AA"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            setPadding(0, dp(8), 0, dp(16))
-        }
-
-        urlInputView = EditText(this).apply {
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.parseColor("#71717A"))
-            hint = "https://your-site.workers.dev"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            setSingleLine(true)
-            setText(activeAppUrl)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#070709"))
-                cornerRadius = dp(10).toFloat()
-                setStroke(dp(1), Color.parseColor("#3F3F46"))
-            }
-        }
-
-        val actionsRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(14), 0, 0)
-        }
-
-        val loadBtn = Button(this).apply {
-            text = "Open Site"
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#E11D48"))
-                cornerRadius = dp(10).toFloat()
-            }
-            layoutParams = LinearLayout.LayoutParams(
-                0,
-                dp(44),
-                1f
-            )
-            setOnClickListener {
-                val entered = normalizeUrl(urlInputView.text?.toString().orEmpty())
-                if (entered.isBlank()) {
-                    Toast.makeText(
-                        this@MainActivity,
-                        "Enter a valid https:// URL",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                    return@setOnClickListener
-                }
-                activeAppUrl = entered
-                getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .edit()
-                    .putString(KEY_SITE_URL, entered)
-                    .apply()
-                loadActiveSite()
-            }
-        }
-
-        actionsRow.addView(loadBtn)
-        card.addView(statusTitleView)
-        card.addView(statusDetailView)
-        card.addView(urlInputView)
-        card.addView(actionsRow)
-        container.addView(card)
-        return container
-    }
-
-    private fun showSetupOverlay(title: String, detail: String) {
-        statusTitleView.text = title
-        statusDetailView.text = detail
-        urlInputView.setText(activeAppUrl)
-        setupOverlay.visibility = View.VISIBLE
-        progressBar.visibility = View.GONE
-    }
-
-    private fun loadActiveSite() {
-        setupOverlay.visibility = View.GONE
-        progressBar.progress = 10
-        progressBar.visibility = View.VISIBLE
-        webView.loadUrl(activeAppUrl)
-    }
-
-    @SuppressLint("SetJavaScriptEnabled")
-    private fun configureWebView() {
-        CookieManager.getInstance().setAcceptCookie(true)
-        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
-
-        webView.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            databaseEnabled = true
-            mediaPlaybackRequiresUserGesture = false
-            setSupportMultipleWindows(false)
-            javaScriptCanOpenWindowsAutomatically = false
-            allowFileAccess = false
-            allowContentAccess = true
-            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-            loadWithOverviewMode = true
-            useWideViewPort = true
-            // Strip "; wv" token so video players behave identically to Chrome Android
-            userAgentString = userAgentString
-                .replace("; wv)", ")")
-                .replace("; wv;", ";")
-        }
-
-        webView.webViewClient = object : WebViewClient() {
-            override fun shouldInterceptRequest(
-                view: WebView?,
-                request: WebResourceRequest?
-            ): WebResourceResponse? {
-                if (AdBlocker.shouldBlockRequest(request?.url)) {
-                    return AdBlocker.emptyResponse()
-                }
-                return super.shouldInterceptRequest(view, request)
-            }
-
-            override fun shouldOverrideUrlLoading(
-                view: WebView?,
-                request: WebResourceRequest?
-            ): Boolean {
-                val uri = request?.url ?: return false
-                val scheme = uri.scheme?.lowercase() ?: ""
-
-                if (scheme != "http" && scheme != "https") {
-                    return true
-                }
-
-                if (AdBlocker.shouldBlockRequest(uri)) {
-                    return true
-                }
-
-                if (request.isForMainFrame) {
-                    val host = uri.host
-                    if (AdBlocker.isAllowedMainFrameHost(host, activeAppHost) || request.isRedirect) {
-                        return false
-                    }
-                    if (AdBlocker.isDownloadOrPortalUrl(uri)) {
-                        startExternalOrDownload(uri)
-                        return true
-                    }
-                    // Block external main-frame popunder / redirect hijacks
-                    return true
-                }
-
-                return false
-            }
-
-            override fun onPageFinished(view: WebView?, url: String?) {
-                super.onPageFinished(view, url)
-                progressBar.visibility = View.GONE
-                view?.evaluateJavascript(AdBlocker.POPUP_GUARD_JS, null)
-            }
-
-            override fun onReceivedError(
-                view: WebView?,
-                request: WebResourceRequest?,
-                error: WebResourceError?
-            ) {
-                super.onReceivedError(view, request, error)
-                if (request?.isForMainFrame == true) {
-                    val desc = error?.description?.toString().orEmpty().ifBlank { "Connection failed" }
-                    showSetupOverlay(
-                        title = "Unable to load site",
-                        detail = "Could not load $activeAppUrl ($desc). Confirm your Open Movies URL below and tap Open Site."
-                    )
-                }
-            }
-        }
-
-        webView.webChromeClient = object : WebChromeClient() {
-            override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                super.onProgressChanged(view, newProgress)
-                if (setupOverlay.visibility == View.VISIBLE) return
-                if (newProgress in 1..99) {
-                    progressBar.visibility = View.VISIBLE
-                    progressBar.progress = newProgress
-                } else if (newProgress >= 100) {
-                    progressBar.visibility = View.GONE
-                }
-            }
-
-            override fun onCreateWindow(
-                view: WebView?,
-                isDialog: Boolean,
-                isUserGesture: Boolean,
-                resultMsg: Message?
-            ): Boolean {
-                // Reject all popup windows across every embed server without sandboxing
-                return false
-            }
-
-            override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
-                if (fullscreenContainer != null) {
-                    callback?.onCustomViewHidden()
-                    return
-                }
-                val container = FrameLayout(this@MainActivity).apply {
-                    setBackgroundColor(Color.BLACK)
-                    layoutParams = FrameLayout.LayoutParams(
-                        FrameLayout.LayoutParams.MATCH_PARENT,
-                        FrameLayout.LayoutParams.MATCH_PARENT
-                    )
-                    addView(view)
-                }
-                fullscreenContainer = container
-                customViewCallback = callback
-                rootContainer.addView(container)
-                setFullscreenSystemBars(true)
-            }
-
-            override fun onHideCustomView() {
-                fullscreenContainer?.let { rootContainer.removeView(it) }
-                fullscreenContainer = null
-                customViewCallback?.onCustomViewHidden()
-                customViewCallback = null
-                setFullscreenSystemBars(false)
-            }
-        }
-
-        webView.setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
-            try {
-                val request = DownloadManager.Request(Uri.parse(url)).apply {
-                    setMimeType(mimetype)
-                    addRequestHeader("User-Agent", userAgent)
-                    setDescription("Downloading from Open Movies")
-                    val fileName = URLUtil.guessFileName(url, contentDisposition, mimetype)
-                    setTitle(fileName)
-                    setNotificationVisibility(
-                        DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
-                    )
-                    setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
-                }
-                val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-                dm.enqueue(request)
-                Toast.makeText(this, "Download started", Toast.LENGTH_SHORT).show()
-            } catch (_: Exception) {
-                startExternalOrDownload(Uri.parse(url))
-            }
-        }
-    }
-
-    private fun startExternalOrDownload(uri: Uri) {
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, uri))
-        } catch (_: Exception) {
-            Toast.makeText(this, "Unable to open link", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun setFullscreenSystemBars(fullscreen: Boolean) {
-        val controller = WindowInsetsControllerCompat(window, window.decorView)
-        if (fullscreen) {
-            controller.systemBarsBehavior =
-                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller.hide(WindowInsetsCompat.Type.systemBars())
-        } else {
-            controller.show(WindowInsetsCompat.Type.systemBars())
-        }
-    }
-
-    private fun setupBackHandler() {
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                if (fullscreenContainer != null) {
-                    webView.webChromeClient?.onHideCustomView()
-                    return
-                }
-                if (webView.canGoBack()) {
-                    webView.goBack()
-                    return
-                }
-                isEnabled = false
-                onBackPressedDispatcher.onBackPressed()
-            }
-        })
-    }
-
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        webView.saveState(outState)
-    }
-
-    override fun onPause() {
-        webView.onPause()
-        super.onPause()
+        showTab(TAB_HOME)
+        loadHomeData(forceRefresh = false)
+        loadDiscoverData(forceRefresh = false)
+        loadAnimeData(forceRefresh = false)
     }
 
     override fun onResume() {
         super.onResume()
-        webView.onResume()
+        refreshLibraryAndContinue()
     }
 
-    override fun onDestroy() {
-        webView.destroy()
-        super.onDestroy()
+    private fun showTab(tabId: Int) {
+        homeSwipe.visibility = if (tabId == TAB_HOME) View.VISIBLE else View.GONE
+        discoverRoot.visibility = if (tabId == TAB_DISCOVER) View.VISIBLE else View.GONE
+        animeRoot.visibility = if (tabId == TAB_ANIME) View.VISIBLE else View.GONE
+        searchRoot.visibility = if (tabId == TAB_SEARCH) View.VISIBLE else View.GONE
+        libraryScroll.visibility = if (tabId == TAB_LIBRARY) View.VISIBLE else View.GONE
+        if (tabId == TAB_LIBRARY || tabId == TAB_HOME) {
+            refreshLibraryAndContinue()
+        }
+    }
+
+    private fun openPlayer(item: MediaItem) {
+        userStore.recordHistory(item)
+        val intent = Intent(this, PlayerActivity::class.java).apply {
+            putExtra("media_json", item.toJson().toString())
+        }
+        startActivity(intent)
+    }
+
+    // ==================== HOME TAB ====================
+
+    private fun buildHomeTab(): SwipeRefreshLayout {
+        val swipe = SwipeRefreshLayout(this).apply {
+            setColorSchemeColors(Color.parseColor(UiHelpers.COLOR_ACCENT))
+            setProgressBackgroundColorSchemeColor(Color.parseColor(UiHelpers.COLOR_SURFACE))
+            setOnRefreshListener { loadHomeData(forceRefresh = true) }
+        }
+
+        val scroll = ScrollView(this)
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, 0, UiHelpers.dp(this@MainActivity, 24))
+        }
+
+        // Hero Spotlight Card
+        val heroFrame = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                UiHelpers.dp(this@MainActivity, 290)
+            ).apply {
+                setMargins(UiHelpers.dp(this@MainActivity, 14), UiHelpers.dp(this@MainActivity, 8), UiHelpers.dp(this@MainActivity, 14), UiHelpers.dp(this@MainActivity, 18))
+            }
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, 14, this@MainActivity, UiHelpers.COLOR_BORDER)
+            clipToOutline = true
+        }
+
+        heroBackdrop = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        val heroScrim = View(this).apply {
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.parseColor("#33070709"), Color.parseColor("#EE070709"))
+            )
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        val heroInfo = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(UiHelpers.dp(this@MainActivity, 16), UiHelpers.dp(this@MainActivity, 16), UiHelpers.dp(this@MainActivity, 16), UiHelpers.dp(this@MainActivity, 16))
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM
+            )
+        }
+
+        heroMeta = TextView(this).apply {
+            setTextColor(Color.parseColor("#E4E4E7"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+        }
+        heroTitle = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+            setTypeface(typeface, Typeface.BOLD)
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, UiHelpers.dp(this@MainActivity, 4), 0, UiHelpers.dp(this@MainActivity, 4))
+        }
+        heroSynopsis = TextView(this).apply {
+            setTextColor(Color.parseColor("#D4D4D8"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        }
+
+        val heroBtns = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, UiHelpers.dp(this@MainActivity, 12), 0, 0)
+        }
+        val watchBtn = Button(this).apply {
+            text = "▶ Watch Now"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_ACCENT, 8, this@MainActivity)
+            setPadding(UiHelpers.dp(this@MainActivity, 18), 0, UiHelpers.dp(this@MainActivity, 18), 0)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiHelpers.dp(this@MainActivity, 40)).apply {
+                setMargins(0, 0, UiHelpers.dp(this@MainActivity, 10), 0)
+            }
+            setOnClickListener { openPlayer(heroItem) }
+        }
+        heroSaveBtn = Button(this).apply {
+            text = "+ Watchlist"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            background = UiHelpers.roundedBg("#B3111114", 8, this@MainActivity, "#52525B")
+            setPadding(UiHelpers.dp(this@MainActivity, 14), 0, UiHelpers.dp(this@MainActivity, 14), 0)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiHelpers.dp(this@MainActivity, 40))
+            setOnClickListener {
+                userStore.toggleWatchlist(heroItem)
+                bindHero(heroItem)
+                refreshLibraryAndContinue()
+            }
+        }
+        heroBtns.addView(watchBtn)
+        heroBtns.addView(heroSaveBtn)
+
+        heroInfo.addView(heroMeta)
+        heroInfo.addView(heroTitle)
+        heroInfo.addView(heroSynopsis)
+        heroInfo.addView(heroBtns)
+
+        heroFrame.addView(heroBackdrop)
+        heroFrame.addView(heroScrim)
+        heroFrame.addView(heroInfo)
+        body.addView(heroFrame)
+
+        // Carousels
+        continueAdapter = MediaAdapter(posterLoader, isHorizontal = true, onClick = ::openPlayer)
+        continueSection = createCarouselSection("Continue Watching", continueAdapter)
+        body.addView(continueSection)
+
+        trendingMoviesAdapter = MediaAdapter(posterLoader, isHorizontal = true, onClick = ::openPlayer)
+        body.addView(createCarouselSection("Trending Movies", trendingMoviesAdapter))
+
+        trendingTvAdapter = MediaAdapter(posterLoader, isHorizontal = true, onClick = ::openPlayer)
+        body.addView(createCarouselSection("Trending TV Shows", trendingTvAdapter))
+
+        trendingAnimeAdapter = MediaAdapter(posterLoader, isHorizontal = true, onClick = ::openPlayer)
+        body.addView(createCarouselSection("Trending Anime", trendingAnimeAdapter))
+
+        topRatedAdapter = MediaAdapter(posterLoader, isHorizontal = true, onClick = ::openPlayer)
+        body.addView(createCarouselSection("Top Rated Worldwide", topRatedAdapter))
+
+        // Render curated defaults immediately for zero-latency launch
+        bindHero(CuratedCatalog.HERO_MOVIE)
+        trendingMoviesAdapter.submitList(CuratedCatalog.SEED_MOVIES)
+        trendingTvAdapter.submitList(CuratedCatalog.SEED_TV_SHOWS)
+        trendingAnimeAdapter.submitList(CuratedCatalog.SEED_ANIME)
+        topRatedAdapter.submitList(CuratedCatalog.SEED_MOVIES)
+
+        scroll.addView(body)
+        swipe.addView(scroll)
+        return swipe
+    }
+
+    private fun createCarouselSection(title: String, adapter: MediaAdapter): LinearLayout {
+        val section = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(UiHelpers.dp(this@MainActivity, 14), 0, 0, UiHelpers.dp(this@MainActivity, 18))
+        }
+        val heading = TextView(this).apply {
+            text = title
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16.5f)
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(0, 0, UiHelpers.dp(this@MainActivity, 14), UiHelpers.dp(this@MainActivity, 10))
+        }
+        val rv = RecyclerView(this).apply {
+            layoutManager = LinearLayoutManager(this@MainActivity, LinearLayoutManager.HORIZONTAL, false)
+            this.adapter = adapter
+            clipToPadding = false
+            setPadding(0, 0, UiHelpers.dp(this@MainActivity, 14), 0)
+            isNestedScrollingEnabled = false
+        }
+        section.addView(heading)
+        section.addView(rv)
+        return section
+    }
+
+    private fun bindHero(item: MediaItem) {
+        heroItem = item
+        heroTitle.text = item.title
+        val parts = listOfNotNull(
+            item.year?.toString(),
+            item.genres.take(2).joinToString(", ").takeIf { it.isNotEmpty() },
+            item.rating?.let { String.format(Locale.US, "★ %.1f", it) }
+        )
+        heroMeta.text = parts.joinToString(" · ")
+        heroSynopsis.text = item.synopsis ?: "Stream ad-free across 7 servers or download directly to your phone."
+        val saved = userStore.isSaved(item.imdbId)
+        heroSaveBtn.text = if (saved) "✓ Saved" else "+ Watchlist"
+        val fallback = "https://images.metahub.space/background/medium/${item.imdbId}/img"
+        posterLoader.load(item.backdropUrl ?: item.posterUrl, fallback, heroBackdrop)
+    }
+
+    private fun loadHomeData(forceRefresh: Boolean) {
+        repo.runAsync({
+            val movies = repo.fetchLiveCatalog("trending", "movie", forceRefresh)
+            val tv = repo.fetchLiveCatalog("trending", "tv", forceRefresh)
+            val anime = repo.fetchAnimeCatalog("trending", null, null, 20, forceRefresh)
+            val top = repo.fetchLiveCatalog("top_rated", "movie", forceRefresh)
+            listOf(movies, tv, anime, top)
+        }) { bundles ->
+            val movies = bundles[0]
+            val tv = bundles[1]
+            val anime = bundles[2]
+            val top = bundles[3]
+            if (movies.isNotEmpty()) {
+                bindHero(movies.first())
+                trendingMoviesAdapter.submitList(movies.take(15))
+            }
+            if (tv.isNotEmpty()) trendingTvAdapter.submitList(tv.take(15))
+            if (anime.isNotEmpty()) trendingAnimeAdapter.submitList(anime.take(15))
+            if (top.isNotEmpty()) topRatedAdapter.submitList(top.take(15))
+            homeSwipe.isRefreshing = false
+        }
+    }
+
+    // ==================== DISCOVER TAB ====================
+
+    private fun buildDiscoverTab(): LinearLayout {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(UiHelpers.dp(this@MainActivity, 14), UiHelpers.dp(this@MainActivity, 8), UiHelpers.dp(this@MainActivity, 14), 0)
+        }
+        discoverFiltersContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        discoverStatusText = TextView(this).apply {
+            setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT_MUTED))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setPadding(0, UiHelpers.dp(this@MainActivity, 6), 0, UiHelpers.dp(this@MainActivity, 6))
+        }
+        discoverProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = true
+            visibility = View.GONE
+            progressTintList = ColorStateList.valueOf(Color.parseColor(UiHelpers.COLOR_ACCENT))
+        }
+        discoverAdapter = MediaAdapter(posterLoader, isHorizontal = false, onClick = ::openPlayer)
+        val rv = RecyclerView(this).apply {
+            layoutManager = GridLayoutManager(this@MainActivity, 3)
+            adapter = discoverAdapter
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+
+        root.addView(discoverFiltersContainer)
+        root.addView(discoverProgress)
+        root.addView(discoverStatusText)
+        root.addView(rv)
+        renderDiscoverChips()
+        return root
+    }
+
+    private fun renderDiscoverChips() {
+        discoverFiltersContainer.removeAllViews()
+
+        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("movie" to "Movies", "tv" to "TV Shows").forEach { (id, label) ->
+            row1.addView(UiHelpers.makeChipButton(this, label, discoverType == id) {
+                discoverType = id
+                renderDiscoverChips()
+                loadDiscoverData(false)
+            })
+        }
+        listOf("trending" to "Trending", "top_rated" to "Top Rated", "new_releases" to "Recent").forEach { (id, label) ->
+            row1.addView(UiHelpers.makeChipButton(this, label, discoverFeed == id && discoverLang == "All" && discoverRegion == "all") {
+                discoverFeed = id
+                discoverLang = "All"
+                discoverRegion = "all"
+                renderDiscoverChips()
+                loadDiscoverData(false)
+            })
+        }
+        discoverFiltersContainer.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            setPadding(0, 0, 0, UiHelpers.dp(this@MainActivity, 8))
+            addView(row1)
+        })
+
+        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("All", "English", "Hindi", "Tamil", "Telugu", "Malayalam", "Korean", "Japanese", "Spanish", "French").forEach { lang ->
+            row2.addView(UiHelpers.makeChipButton(this, lang, discoverLang == lang) {
+                discoverLang = lang
+                if (lang != "All") discoverRegion = "all"
+                renderDiscoverChips()
+                loadDiscoverData(false)
+            })
+        }
+        discoverFiltersContainer.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            setPadding(0, 0, 0, UiHelpers.dp(this@MainActivity, 8))
+            addView(row2)
+        })
+
+        val row3 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf(
+            "all" to "All Regions",
+            "south-asia" to "India / South Asia",
+            "east-asia" to "East Asia",
+            "europe" to "Europe",
+            "latin-america" to "Latin America"
+        ).forEach { (id, label) ->
+            row3.addView(UiHelpers.makeChipButton(this, label, discoverRegion == id) {
+                discoverRegion = id
+                if (id != "all") discoverLang = "All"
+                renderDiscoverChips()
+                loadDiscoverData(false)
+            })
+        }
+        discoverFiltersContainer.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(row3)
+        })
+    }
+
+    private fun loadDiscoverData(forceRefresh: Boolean) {
+        discoverProgress.visibility = View.VISIBLE
+        discoverStatusText.text = "Loading catalog on device..."
+        repo.runAsync({
+            if (discoverLang != "All" || discoverRegion != "all") {
+                repo.fetchRegionalCatalog(
+                    language = if (discoverLang == "All") null else discoverLang,
+                    region = if (discoverRegion == "all") null else discoverRegion,
+                    mediaType = discoverType,
+                    forceRefresh = forceRefresh
+                )
+            } else {
+                repo.fetchLiveCatalog(discoverFeed, discoverType, forceRefresh)
+            }
+        }) { items ->
+            discoverProgress.visibility = View.GONE
+            discoverAdapter.submitList(items)
+            discoverStatusText.text = if (items.isEmpty()) "No titles matched this filter" else "${items.size} titles cached locally"
+        }
+    }
+
+    // ==================== ANIME TAB ====================
+
+    private fun buildAnimeTab(): LinearLayout {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(UiHelpers.dp(this@MainActivity, 14), UiHelpers.dp(this@MainActivity, 8), UiHelpers.dp(this@MainActivity, 14), 0)
+        }
+        animeFiltersContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        animeStatusText = TextView(this).apply {
+            setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT_MUTED))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setPadding(0, UiHelpers.dp(this@MainActivity, 6), 0, UiHelpers.dp(this@MainActivity, 6))
+        }
+        animeProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = true
+            visibility = View.GONE
+            progressTintList = ColorStateList.valueOf(Color.parseColor(UiHelpers.COLOR_ACCENT))
+        }
+        animeAdapter = MediaAdapter(posterLoader, isHorizontal = false, onClick = ::openPlayer)
+        val rv = RecyclerView(this).apply {
+            layoutManager = GridLayoutManager(this@MainActivity, 3)
+            adapter = animeAdapter
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+        root.addView(animeFiltersContainer)
+        root.addView(animeProgress)
+        root.addView(animeStatusText)
+        root.addView(rv)
+        renderAnimeChips()
+        animeAdapter.submitList(CuratedCatalog.SEED_ANIME)
+        return root
+    }
+
+    private fun renderAnimeChips() {
+        animeFiltersContainer.removeAllViews()
+        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("trending" to "Trending", "popular" to "Popular", "top_rated" to "Top Rated", "airing" to "Airing Now").forEach { (id, label) ->
+            row1.addView(UiHelpers.makeChipButton(this, label, animeFeed == id) {
+                animeFeed = id
+                renderAnimeChips()
+                loadAnimeData(false)
+            })
+        }
+        animeFiltersContainer.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            setPadding(0, 0, 0, UiHelpers.dp(this@MainActivity, 8))
+            addView(row1)
+        })
+
+        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("All", "Action", "Adventure", "Comedy", "Drama", "Fantasy", "Horror", "Mystery", "Romance", "Sci-Fi").forEach { g ->
+            row2.addView(UiHelpers.makeChipButton(this, g, animeGenre == g) {
+                animeGenre = g
+                renderAnimeChips()
+                loadAnimeData(false)
+            })
+        }
+        animeFiltersContainer.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(row2)
+        })
+    }
+
+    private fun loadAnimeData(forceRefresh: Boolean) {
+        animeProgress.visibility = View.VISIBLE
+        animeStatusText.text = "Fetching AniList directly..."
+        repo.runAsync({
+            repo.fetchAnimeCatalog(animeFeed, animeGenre, null, 30, forceRefresh)
+        }) { items ->
+            animeProgress.visibility = View.GONE
+            if (items.isNotEmpty()) {
+                animeAdapter.submitList(items)
+                animeStatusText.text = "${items.size} anime cached locally"
+            } else {
+                animeStatusText.text = "Showing curated anime"
+            }
+        }
+    }
+
+    // ==================== SEARCH TAB ====================
+
+    private fun buildSearchTab(): LinearLayout {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(UiHelpers.dp(this@MainActivity, 14), UiHelpers.dp(this@MainActivity, 8), UiHelpers.dp(this@MainActivity, 14), 0)
+        }
+
+        val searchRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        searchInput = EditText(this).apply {
+            hint = "Search movies, TV shows, or anime..."
+            setHintTextColor(Color.parseColor("#71717A"))
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            isSingleLine = true
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            inputType = InputType.TYPE_CLASS_TEXT
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, 10, this@MainActivity, UiHelpers.COLOR_BORDER)
+            setPadding(UiHelpers.dp(this@MainActivity, 12), UiHelpers.dp(this@MainActivity, 10), UiHelpers.dp(this@MainActivity, 12), UiHelpers.dp(this@MainActivity, 10))
+            layoutParams = LinearLayout.LayoutParams(0, UiHelpers.dp(this@MainActivity, 44), 1f).apply {
+                setMargins(0, 0, UiHelpers.dp(this@MainActivity, 8), 0)
+            }
+            setOnEditorActionListener { _, actionId, event ->
+                if (actionId == EditorInfo.IME_ACTION_SEARCH || (event != null && event.keyCode == KeyEvent.KEYCODE_ENTER)) {
+                    performSearch()
+                    true
+                } else false
+            }
+        }
+        val searchBtn = Button(this).apply {
+            text = "Search"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_ACCENT, 10, this@MainActivity)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiHelpers.dp(this@MainActivity, 44))
+            setOnClickListener { performSearch() }
+        }
+        searchRow.addView(searchInput)
+        searchRow.addView(searchBtn)
+
+        // Direct ID Launch Row
+        val idRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, UiHelpers.dp(this@MainActivity, 8), 0, 0)
+        }
+        directIdInput = EditText(this).apply {
+            hint = "Direct ID: tt1375666, al-21, or tmdb:27205"
+            setHintTextColor(Color.parseColor("#71717A"))
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            isSingleLine = true
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, 8, this@MainActivity, UiHelpers.COLOR_BORDER)
+            setPadding(UiHelpers.dp(this@MainActivity, 10), UiHelpers.dp(this@MainActivity, 8), UiHelpers.dp(this@MainActivity, 10), UiHelpers.dp(this@MainActivity, 8))
+            layoutParams = LinearLayout.LayoutParams(0, UiHelpers.dp(this@MainActivity, 38), 1f).apply {
+                setMargins(0, 0, UiHelpers.dp(this@MainActivity, 8), 0)
+            }
+        }
+        val openIdBtn = Button(this).apply {
+            text = "Stream ID"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, 8, this@MainActivity, UiHelpers.COLOR_BORDER)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiHelpers.dp(this@MainActivity, 38))
+            setOnClickListener { launchDirectId() }
+        }
+        idRow.addView(directIdInput)
+        idRow.addView(openIdBtn)
+
+        searchProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = true
+            visibility = View.GONE
+            progressTintList = ColorStateList.valueOf(Color.parseColor(UiHelpers.COLOR_ACCENT))
+        }
+        searchStatusText = TextView(this).apply {
+            text = "Searches IMDb, Cinemeta, and AniList straight from your device"
+            setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT_MUTED))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setPadding(0, UiHelpers.dp(this@MainActivity, 8), 0, UiHelpers.dp(this@MainActivity, 8))
+        }
+
+        searchAdapter = MediaAdapter(posterLoader, isHorizontal = false, onClick = ::openPlayer)
+        val rv = RecyclerView(this).apply {
+            layoutManager = GridLayoutManager(this@MainActivity, 3)
+            adapter = searchAdapter
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+
+        root.addView(searchRow)
+        root.addView(idRow)
+        root.addView(searchProgress)
+        root.addView(searchStatusText)
+        root.addView(rv)
+        return root
+    }
+
+    private fun performSearch() {
+        val q = searchInput.text?.toString()?.trim().orEmpty()
+        if (q.length < 2) {
+            Toast.makeText(this, "Enter at least 2 characters", Toast.LENGTH_SHORT).show()
+            return
+        }
+        searchProgress.visibility = View.VISIBLE
+        searchStatusText.text = "Searching directly from device..."
+        repo.runAsync({ repo.searchAll(q) }) { results ->
+            searchProgress.visibility = View.GONE
+            searchAdapter.submitList(results)
+            searchStatusText.text = if (results.isEmpty()) "No matches found for "$q"" else "${results.size} results"
+        }
+    }
+
+    private fun launchDirectId() {
+        val raw = directIdInput.text?.toString()?.trim().orEmpty()
+        if (raw.isEmpty()) return
+        val lower = raw.lowercase(Locale.US)
+        when {
+            lower.startsWith("al-") || lower.all { it.isDigit() } -> {
+                val alId = lower.removePrefix("al-")
+                openPlayer(
+                    MediaItem(
+                        imdbId = "al-$alId",
+                        anilistId = alId,
+                        mediaType = "anime",
+                        title = "Anime #$alId"
+                    )
+                )
+            }
+            lower.startsWith("tmdb:") -> {
+                val tid = lower.removePrefix("tmdb:").filter { it.isDigit() }
+                if (tid.isNotEmpty()) {
+                    openPlayer(MediaItem(imdbId = "tmdb-$tid", tmdbId = tid, mediaType = "movie", title = "TMDB #$tid"))
+                }
+            }
+            lower.startsWith("tt") -> {
+                openPlayer(MediaItem(imdbId = lower, mediaType = "movie", title = "IMDb Feature ($lower)"))
+            }
+            else -> Toast.makeText(this, "Use tt..., al-..., or tmdb:...", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // ==================== LIBRARY / DOWNLOADS / CACHE TAB ====================
+
+    private fun buildLibraryTab(): ScrollView {
+        val scroll = ScrollView(this)
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(UiHelpers.dp(this@MainActivity, 14), UiHelpers.dp(this@MainActivity, 10), UiHelpers.dp(this@MainActivity, 14), UiHelpers.dp(this@MainActivity, 24))
+        }
+
+        // Device Downloads Card
+        val dlCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, 12, this@MainActivity, UiHelpers.COLOR_BORDER)
+            setPadding(UiHelpers.dp(this@MainActivity, 14), UiHelpers.dp(this@MainActivity, 14), UiHelpers.dp(this@MainActivity, 14), UiHelpers.dp(this@MainActivity, 14))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                setMargins(0, 0, 0, UiHelpers.dp(this@MainActivity, 16))
+            }
+        }
+        val dlHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val dlTitle = TextView(this).apply {
+            text = "Device Downloads"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
+            setTypeface(typeface, Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val openSysDl = TextView(this).apply {
+            text = "Open Files App →"
+            setTextColor(Color.parseColor("#FB7185"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setOnClickListener {
+                runCatching { startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) }
+            }
+        }
+        dlHeader.addView(dlTitle)
+        dlHeader.addView(openSysDl)
+
+        libraryDownloadsList = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, UiHelpers.dp(this@MainActivity, 8), 0, 0)
+        }
+        dlCard.addView(dlHeader)
+        dlCard.addView(libraryDownloadsList)
+        body.addView(dlCard)
+
+        // Watchlist Carousel
+        libraryWatchlistAdapter = MediaAdapter(posterLoader, isHorizontal = true, onClick = ::openPlayer)
+        libraryWatchlistSection = createCarouselSection("My Watchlist", libraryWatchlistAdapter)
+        libraryWatchlistSection.setPadding(0, 0, 0, UiHelpers.dp(this@MainActivity, 16))
+        body.addView(libraryWatchlistSection)
+
+        // History Carousel
+        libraryHistoryAdapter = MediaAdapter(posterLoader, isHorizontal = true, onClick = ::openPlayer)
+        libraryHistorySection = createCarouselSection("Recently Watched", libraryHistoryAdapter)
+        libraryHistorySection.setPadding(0, 0, 0, UiHelpers.dp(this@MainActivity, 16))
+        body.addView(libraryHistorySection)
+
+        // Cache & Ad-Blocker Stats Card
+        val statsCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, 12, this@MainActivity, UiHelpers.COLOR_BORDER)
+            setPadding(UiHelpers.dp(this@MainActivity, 14), UiHelpers.dp(this@MainActivity, 14), UiHelpers.dp(this@MainActivity, 14), UiHelpers.dp(this@MainActivity, 14))
+        }
+        val statsTitle = TextView(this).apply {
+            text = "On-Device Cache & Ad Blocker"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTypeface(typeface, Typeface.BOLD)
+        }
+        libraryStatsText = TextView(this).apply {
+            setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT_MUTED))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setPadding(0, UiHelpers.dp(this@MainActivity, 6), 0, UiHelpers.dp(this@MainActivity, 12))
+        }
+        val clearRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val clearCacheBtn = Button(this).apply {
+            text = "Clear Disk Cache"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_BG, 8, this@MainActivity, UiHelpers.COLOR_BORDER)
+            setPadding(UiHelpers.dp(this@MainActivity, 12), 0, UiHelpers.dp(this@MainActivity, 12), 0)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiHelpers.dp(this@MainActivity, 38)).apply {
+                setMargins(0, 0, UiHelpers.dp(this@MainActivity, 8), 0)
+            }
+            setOnClickListener {
+                repo.diskCache.clearAll()
+                posterLoader.clearAll()
+                refreshLibraryAndContinue()
+                Toast.makeText(this@MainActivity, "On-device cache cleared", Toast.LENGTH_SHORT).show()
+            }
+        }
+        val clearHistBtn = Button(this).apply {
+            text = "Clear Watch History"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_BG, 8, this@MainActivity, UiHelpers.COLOR_BORDER)
+            setPadding(UiHelpers.dp(this@MainActivity, 12), 0, UiHelpers.dp(this@MainActivity, 12), 0)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiHelpers.dp(this@MainActivity, 38))
+            setOnClickListener {
+                userStore.clearHistory()
+                refreshLibraryAndContinue()
+            }
+        }
+        clearRow.addView(clearCacheBtn)
+        clearRow.addView(clearHistBtn)
+
+        statsCard.addView(statsTitle)
+        statsCard.addView(libraryStatsText)
+        statsCard.addView(clearRow)
+        body.addView(statsCard)
+
+        scroll.addView(body)
+        return scroll
+    }
+
+    private fun refreshLibraryAndContinue() {
+        val history = userStore.getHistory()
+        if (history.isNotEmpty()) {
+            continueSection.visibility = View.VISIBLE
+            continueAdapter.submitList(history)
+            libraryHistorySection.visibility = View.VISIBLE
+            libraryHistoryAdapter.submitList(history)
+        } else {
+            continueSection.visibility = View.GONE
+            libraryHistorySection.visibility = View.GONE
+        }
+
+        val watchlist = userStore.getWatchlist()
+        if (watchlist.isNotEmpty()) {
+            libraryWatchlistSection.visibility = View.VISIBLE
+            libraryWatchlistAdapter.submitList(watchlist)
+        } else {
+            libraryWatchlistSection.visibility = View.GONE
+        }
+
+        // Refresh downloads list from Android DownloadManager
+        libraryDownloadsList.removeAllViews()
+        val downloads = UiHelpers.queryDeviceDownloads(this)
+        if (downloads.isEmpty()) {
+            libraryDownloadsList.addView(TextView(this).apply {
+                text = "No downloads yet. Tap Download inside any movie or episode to save straight to your phone."
+                setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT_MUTED))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            })
+        } else {
+            downloads.take(8).forEach { rec ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = UiHelpers.roundedBg(UiHelpers.COLOR_BG, 8, this@MainActivity, UiHelpers.COLOR_BORDER)
+                    setPadding(UiHelpers.dp(this@MainActivity, 10), UiHelpers.dp(this@MainActivity, 8), UiHelpers.dp(this@MainActivity, 10), UiHelpers.dp(this@MainActivity, 8))
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                        setMargins(0, UiHelpers.dp(this@MainActivity, 6), 0, 0)
+                    }
+                    setOnClickListener { UiHelpers.openDownloadedFile(this@MainActivity, rec) }
+                }
+                val infoCol = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                infoCol.addView(TextView(this).apply {
+                    text = rec.title
+                    setTextColor(Color.WHITE)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                    isSingleLine = true
+                    ellipsize = TextUtils.TruncateAt.END
+                })
+                infoCol.addView(TextView(this).apply {
+                    text = rec.statusText
+                    setTextColor(Color.parseColor(if (rec.isSuccessful) "#34D399" else UiHelpers.COLOR_TEXT_MUTED))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                })
+                row.addView(infoCol)
+                row.addView(TextView(this).apply {
+                    text = if (rec.isSuccessful) "Open" else "Status"
+                    setTextColor(Color.parseColor("#FB7185"))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                    setTypeface(typeface, Typeface.BOLD)
+                })
+                libraryDownloadsList.addView(row)
+            }
+        }
+
+        val totalMb = (repo.diskCache.totalBytes() + posterLoader.totalBytes()) / (1024.0 * 1024.0)
+        libraryStatsText.text = String.format(
+            Locale.US,
+            "Cached catalog & posters on phone: %.2f MB · Ad/tracker requests blocked this session: %d",
+            totalMb,
+            AdBlocker.blockedCounter.get()
+        )
     }
 }
