@@ -81,7 +81,7 @@ const buildVidriftUrl = (path: string, opts: VidriftBuildOpts = {}): string => {
   ) {
     params.set('title', opts.title.trim());
   }
-  params.set('brandColor', 'e11d48');
+  params.set('brandColor', 'd71921');
   if (opts.poster && /^https:\/\//i.test(opts.poster)) {
     params.set('poster', opts.poster);
   }
@@ -103,18 +103,8 @@ const MOVIE_STREAM_SOURCES: MovieStreamSource[] = [
       tmdbId ? buildVidriftUrl(`movie/${encodeURIComponent(tmdbId)}`, { title, poster }) : null,
   },
   {
-    id: 'multiembed-movie',
-    label: 'Server 2 · MultiEmbed',
-    getUrl: ({ imdbId, tmdbId }) =>
-      /^tt\d+$/i.test(imdbId)
-        ? `https://multiembed.mov/?video_id=${encodeURIComponent(imdbId)}`
-        : tmdbId
-          ? `https://multiembed.mov/?video_id=${encodeURIComponent(tmdbId)}&tmdb=1`
-          : null,
-  },
-  {
     id: 'apiplayer-movie',
-    label: 'Server 3 · ApiPlayer',
+    label: 'Server 2 · ApiPlayer',
     requiresTmdb: true,
     getUrl: ({ tmdbId }) =>
       tmdbId
@@ -123,7 +113,7 @@ const MOVIE_STREAM_SOURCES: MovieStreamSource[] = [
   },
   {
     id: '2embed',
-    label: 'Server 4 · 2Embed',
+    label: 'Server 3 · 2Embed',
     getUrl: ({ imdbId, tmdbId }) => {
       const id = pickImdbOrTmdb(imdbId, tmdbId);
       return id ? `https://www.2embed.cc/embed/${encodeURIComponent(id)}` : null;
@@ -131,7 +121,7 @@ const MOVIE_STREAM_SOURCES: MovieStreamSource[] = [
   },
   {
     id: 'vidsrc-mov',
-    label: 'Server 5 · VidSrc.mov',
+    label: 'Server 4 · VidSrc.mov',
     getUrl: ({ imdbId, tmdbId }) => {
       const id = pickImdbOrTmdb(imdbId, tmdbId);
       return id ? `https://vidsrc.mov/embed/movie/${encodeURIComponent(id)}` : null;
@@ -139,7 +129,7 @@ const MOVIE_STREAM_SOURCES: MovieStreamSource[] = [
   },
   {
     id: 'vidsrc-buzz',
-    label: 'Server 6 · VidSrc.buzz',
+    label: 'Server 5 · VidSrc.buzz',
     getUrl: ({ imdbId, tmdbId }) => {
       const id = pickImdbOrTmdb(imdbId, tmdbId);
       return id ? `https://vidsrc.buzz/embed/movie/${encodeURIComponent(id)}` : null;
@@ -147,11 +137,21 @@ const MOVIE_STREAM_SOURCES: MovieStreamSource[] = [
   },
   {
     id: '111movies',
-    label: 'Server 7 · 111Movies',
+    label: 'Server 6 · 111Movies',
     getUrl: ({ imdbId, tmdbId }) => {
       const id = pickImdbOrTmdb(imdbId, tmdbId);
       return id ? `https://111movies.net/movie/${encodeURIComponent(id)}` : null;
     },
+  },
+  {
+    id: 'multiembed-movie',
+    label: 'Server 7 · MultiEmbed',
+    getUrl: ({ imdbId, tmdbId }) =>
+      /^tt\d+$/i.test(imdbId)
+        ? `https://multiembed.mov/?video_id=${encodeURIComponent(imdbId)}`
+        : tmdbId
+          ? `https://multiembed.mov/?video_id=${encodeURIComponent(tmdbId)}&tmdb=1`
+          : null,
   },
 ];
 
@@ -166,18 +166,8 @@ const TV_STREAM_SOURCES: TvStreamSource[] = [
         : null,
   },
   {
-    id: 'multiembed-tv',
-    label: 'Server 2 · MultiEmbed',
-    getUrl: ({ imdbId, tmdbId }, s, e) =>
-      /^tt\d+$/i.test(imdbId)
-        ? `https://multiembed.mov/?video_id=${encodeURIComponent(imdbId)}&s=${s}&e=${e}`
-        : tmdbId
-          ? `https://multiembed.mov/?video_id=${encodeURIComponent(tmdbId)}&tmdb=1&s=${s}&e=${e}`
-          : null,
-  },
-  {
     id: 'apiplayer-tv',
-    label: 'Server 3 · ApiPlayer',
+    label: 'Server 2 · ApiPlayer',
     requiresTmdb: true,
     getUrl: ({ tmdbId }, s, e) =>
       tmdbId
@@ -186,7 +176,7 @@ const TV_STREAM_SOURCES: TvStreamSource[] = [
   },
   {
     id: '111movies-tv',
-    label: 'Server 4 · 111Movies',
+    label: 'Server 3 · 111Movies',
     getUrl: ({ imdbId, tmdbId }, s, e) => {
       const id = pickImdbOrTmdb(imdbId, tmdbId);
       return id ? `https://111movies.net/tv/${encodeURIComponent(id)}/${s}/${e}` : null;
@@ -194,7 +184,7 @@ const TV_STREAM_SOURCES: TvStreamSource[] = [
   },
   {
     id: 'vidsrc-mov-tv',
-    label: 'Server 5 · VidSrc.mov',
+    label: 'Server 4 · VidSrc.mov',
     getUrl: ({ imdbId, tmdbId }, s, e) => {
       const id = pickImdbOrTmdb(imdbId, tmdbId);
       return id ? `https://vidsrc.mov/embed/tv/${encodeURIComponent(id)}/${s}/${e}` : null;
@@ -202,7 +192,7 @@ const TV_STREAM_SOURCES: TvStreamSource[] = [
   },
   {
     id: 'vidsrc-buzz-tv',
-    label: 'Server 6 · VidSrc.buzz',
+    label: 'Server 5 · VidSrc.buzz',
     getUrl: ({ imdbId, tmdbId }, s, e) => {
       const id = pickImdbOrTmdb(imdbId, tmdbId);
       return id ? `https://vidsrc.buzz/embed/tv/${encodeURIComponent(id)}/${s}/${e}` : null;
@@ -210,11 +200,21 @@ const TV_STREAM_SOURCES: TvStreamSource[] = [
   },
   {
     id: '2embed-tv',
-    label: 'Server 7 · 2Embed',
+    label: 'Server 6 · 2Embed',
     getUrl: ({ imdbId, tmdbId }, s, e) => {
       const id = pickImdbOrTmdb(imdbId, tmdbId);
       return id ? `https://www.2embed.cc/embedtv/${encodeURIComponent(id)}&s=${s}&e=${e}` : null;
     },
+  },
+  {
+    id: 'multiembed-tv',
+    label: 'Server 7 · MultiEmbed',
+    getUrl: ({ imdbId, tmdbId }, s, e) =>
+      /^tt\d+$/i.test(imdbId)
+        ? `https://multiembed.mov/?video_id=${encodeURIComponent(imdbId)}&s=${s}&e=${e}`
+        : tmdbId
+          ? `https://multiembed.mov/?video_id=${encodeURIComponent(tmdbId)}&tmdb=1&s=${s}&e=${e}`
+          : null,
   },
 ];
 
@@ -850,13 +850,13 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
     TV_STREAM_SOURCES.find((s) => !s.requiresTmdb) || TV_STREAM_SOURCES[1];
 
   return (
-    <div className="min-h-[calc(100vh-65px)] bg-[#070709] pb-16">
+    <div className="min-h-[calc(100vh-65px)] bg-[var(--om-bg)] pb-16">
       {/* Top Action Strip */}
       <div className="mx-auto max-w-[1440px] px-4 sm:px-8 pt-3 sm:pt-6 pb-3 sm:pb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-4">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-2 text-sm font-medium text-zinc-400 hover:text-white transition-colors whitespace-nowrap shrink-0 self-start min-h-[36px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48] rounded-sm"
+          className="inline-flex items-center gap-2 text-sm font-medium text-[var(--om-text-muted)] hover:text-[var(--om-text)] transition-colors whitespace-nowrap shrink-0 self-start min-h-[36px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--om-accent)] rounded-sm"
         >
           <ArrowLeft className="w-4 h-4" />
           Back to catalog
@@ -866,7 +866,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
           <button
             type="button"
             onClick={() => setFrameKey((k) => k + 1)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-[#111114] px-3.5 py-2 min-h-[40px] text-xs font-medium text-zinc-200 hover:border-zinc-700 hover:text-white transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--om-border)] bg-[var(--om-surface)] px-3.5 py-2 min-h-[40px] text-xs font-medium text-[var(--om-text-secondary)] hover:border-[var(--om-border-strong)] hover:text-[var(--om-text)] transition-colors whitespace-nowrap shrink-0"
           >
             <RotateCw className="w-3.5 h-3.5" />
             Reload player
@@ -878,8 +878,8 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
             title="Built-in iframe sandbox ad blocker — stops popups and hides page origin without any extension. Toggle off only if a server refuses sandboxed playback."
             className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 min-h-[40px] text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               adShield
-                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
-                : 'border-zinc-800 bg-[#111114] text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+                ? 'border-[var(--om-text)]/70 bg-[var(--om-surface-alt)] text-[var(--om-text)] hover:bg-[var(--om-border)]'
+                : 'border-[var(--om-border)] bg-[var(--om-surface)] text-[var(--om-text-muted)] hover:border-[var(--om-border-strong)] hover:text-[var(--om-text-secondary)]'
             }`}
           >
             {adShield ? (
@@ -896,8 +896,8 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
             title="Guard parent focus and detect escaped popup tabs when Ad Shield is off"
             className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 min-h-[40px] text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               focusGuard
-                ? 'border-zinc-700 bg-zinc-100 text-zinc-950 hover:bg-white'
-                : 'border-zinc-800 bg-[#111114] text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+                ? 'border-[var(--om-border-strong)] bg-[var(--om-inverted-bg)] text-[var(--om-inverted-text)] hover:bg-[var(--om-inverted-bg)]'
+                : 'border-[var(--om-border)] bg-[var(--om-surface)] text-[var(--om-text-muted)] hover:border-[var(--om-border-strong)] hover:text-[var(--om-text-secondary)]'
             }`}
           >
             {focusGuard ? (
@@ -914,8 +914,8 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
             aria-expanded={showAdBlockerPanel}
             className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 min-h-[40px] text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               showAdBlockerPanel
-                ? 'border-[#E11D48] bg-[#E11D48]/15 text-white'
-                : 'border-zinc-800 bg-[#111114] text-zinc-200 hover:border-zinc-700 hover:text-white'
+                ? 'border-[var(--om-accent)] bg-[var(--om-accent)]/15 text-[var(--om-text)]'
+                : 'border-[var(--om-border)] bg-[var(--om-surface)] text-[var(--om-text-secondary)] hover:border-[var(--om-border-strong)] hover:text-[var(--om-text)]'
             }`}
           >
             <Shield className="w-3.5 h-3.5" />
@@ -928,8 +928,8 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
             aria-expanded={showDownloadPanel}
             className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 min-h-[40px] text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               showDownloadPanel
-                ? 'border-[#E11D48] bg-[#E11D48]/15 text-white'
-                : 'border-zinc-800 bg-[#111114] text-zinc-200 hover:border-zinc-700 hover:text-white'
+                ? 'border-[var(--om-accent)] bg-[var(--om-accent)]/15 text-[var(--om-text)]'
+                : 'border-[var(--om-border)] bg-[var(--om-surface)] text-[var(--om-text-secondary)] hover:border-[var(--om-border-strong)] hover:text-[var(--om-text)]'
             }`}
           >
             <Download className="w-3.5 h-3.5" />
@@ -941,7 +941,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
               href={embedUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-[#111114] px-3.5 py-2 min-h-[40px] text-xs font-medium text-zinc-200 hover:border-zinc-700 hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--om-border)] bg-[var(--om-surface)] px-3.5 py-2 min-h-[40px] text-xs font-medium text-[var(--om-text-secondary)] hover:border-[var(--om-border-strong)] hover:text-[var(--om-text)] transition-colors whitespace-nowrap shrink-0"
             >
               <ExternalLink className="w-3.5 h-3.5" />
               Open stream directly
@@ -951,7 +951,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
           <button
             type="button"
             onClick={() => setTheaterWide((v) => !v)}
-            className="hidden lg:inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-[#111114] px-3.5 py-2 min-h-[40px] text-xs font-medium text-zinc-200 hover:border-zinc-700 hover:text-white transition-colors whitespace-nowrap shrink-0"
+            className="hidden lg:inline-flex items-center gap-1.5 rounded-lg border border-[var(--om-border)] bg-[var(--om-surface)] px-3.5 py-2 min-h-[40px] text-xs font-medium text-[var(--om-text-secondary)] hover:border-[var(--om-border-strong)] hover:text-[var(--om-text)] transition-colors whitespace-nowrap shrink-0"
           >
             {theaterWide ? (
               <>
@@ -971,8 +971,8 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
             onClick={() => onToggleSave(enrichedMovie)}
             className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 min-h-[40px] text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               saved
-                ? 'border-[#E11D48] bg-[#E11D48] text-white'
-                : 'border-zinc-800 bg-[#111114] text-zinc-200 hover:border-zinc-700 hover:text-white'
+                ? 'border-[var(--om-accent)] bg-[var(--om-accent)] text-white'
+                : 'border-[var(--om-border)] bg-[var(--om-surface)] text-[var(--om-text-secondary)] hover:border-[var(--om-border-strong)] hover:text-[var(--om-text)]'
             }`}
           >
             <Bookmark className={`w-3.5 h-3.5 ${saved ? 'fill-current' : ''}`} />
@@ -993,7 +993,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
           className={
             playerFillActive
               ? 'fixed inset-0 z-[70] h-[100dvh] w-full bg-black overflow-hidden'
-              : 'relative aspect-video w-full overflow-hidden rounded-none sm:rounded-xl border-y sm:border border-zinc-800 bg-black shadow-2xl'
+              : 'relative aspect-video w-full overflow-hidden rounded-none sm:rounded-lg border-y sm:border border-[var(--om-border)] bg-black shadow-2xl'
           }
         >
           {embedUrl ? (
@@ -1050,12 +1050,12 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
             />
           ) : (
             <div className="flex h-full w-full flex-col items-center justify-center p-6 text-center bg-[#0b0b0e]">
-              <h2 className="font-display text-lg sm:text-xl font-semibold text-white">
+              <h2 className="font-display text-lg sm:text-xl font-semibold text-[var(--om-text)]">
                 {resolvingDetails
                   ? `Resolving TMDB ID for ${isTv ? activeTvSource.label : activeMovieSource.label}...`
                   : `TMDB ID required for ${isTv ? activeTvSource.label : activeMovieSource.label}`}
               </h2>
-              <p className="mt-2 max-w-md text-xs sm:text-sm text-zinc-400">
+              <p className="mt-2 max-w-md text-xs sm:text-sm text-[var(--om-text-muted)]">
                 {resolvingDetails
                   ? 'Looking up the matching TMDB identifier from web metadata.'
                   : 'This title did not include a TMDB ID automatically. Switch to a backup server or enter the TMDB ID below.'}
@@ -1069,7 +1069,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                         ? setTvSourceId(fallbackTvSource.id)
                         : setMovieSourceId(fallbackMovieSource.id)
                     }
-                    className="rounded-lg bg-[#E11D48] px-4 py-2 text-xs font-semibold text-white hover:bg-[#BE123C] transition-colors"
+                    className="rounded-lg bg-[var(--om-accent)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--om-accent-hover)] transition-colors"
                   >
                     Switch to {isTv ? fallbackTvSource.label : fallbackMovieSource.label}
                   </button>
@@ -1079,11 +1079,11 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                       value={manualTmdbInput}
                       onChange={(e) => setManualTmdbInput(e.target.value)}
                       placeholder="Enter TMDB ID (e.g. 27205)"
-                      className="rounded-lg border border-zinc-800 bg-[#111114] px-3 py-2 min-h-[40px] text-base sm:text-xs text-white placeholder:text-zinc-500 focus:border-[#E11D48] focus:outline-none"
+                      className="rounded-lg border border-[var(--om-border)] bg-[var(--om-surface)] px-3 py-2 min-h-[40px] text-base sm:text-xs text-[var(--om-text)] placeholder:text-[var(--om-text-dim)] focus:border-[var(--om-accent)] focus:outline-none"
                     />
                     <button
                       type="submit"
-                      className="rounded-lg border border-zinc-700 bg-zinc-900 px-3.5 py-2 min-h-[40px] text-xs font-medium text-zinc-200 hover:text-white transition-colors"
+                      className="rounded-lg border border-[var(--om-border-strong)] bg-[var(--om-surface-alt)] px-3.5 py-2 min-h-[40px] text-xs font-medium text-[var(--om-text-secondary)] hover:text-[var(--om-text)] transition-colors"
                     >
                       Load
                     </button>
@@ -1096,7 +1096,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
 
         <div className="px-4 sm:px-0">
         {isNestedPreview && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-[#111114] px-4 py-3 text-xs text-zinc-300">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--om-border)] bg-[var(--om-surface)] px-4 py-3 text-xs text-[var(--om-text-secondary)]">
             <span>
               This preview pane runs inside a sandboxed host frame that external video embeds inherit. Open the app in its own browser tab to run the player unsandboxed.
             </span>
@@ -1104,7 +1104,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
               href={typeof window !== 'undefined' ? window.location.href : '/'}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-md bg-zinc-100 px-3 py-1.5 min-h-[36px] text-xs font-semibold text-zinc-950 hover:bg-white transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-md bg-white px-3 py-1.5 min-h-[36px] text-xs font-semibold text-black hover:bg-[var(--om-inverted-bg)] transition-colors whitespace-nowrap shrink-0"
             >
               <ExternalLink className="w-3.5 h-3.5" />
               Open app in new tab
@@ -1114,14 +1114,14 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
 
         {/* Source Switcher Strip */}
         <div className="mt-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-          <span className="text-xs text-zinc-400 min-w-0 truncate">
+          <span className="text-xs text-[var(--om-text-muted)] min-w-0 truncate">
             Active embed:{' '}
-            <span className="font-mono text-zinc-300">
+            <span className="font-mono text-[var(--om-text-secondary)]">
               {embedUrl || (resolvingDetails ? 'Resolving TMDB ID...' : 'Waiting for TMDB ID')}
             </span>
           </span>
           <div className="flex items-center gap-2 w-full lg:w-auto">
-            <div className="flex items-center gap-1 p-1 rounded-lg bg-[#111114] border border-zinc-800/80 overflow-x-auto no-scrollbar max-w-full flex-1 lg:flex-initial">
+            <div className="flex items-center gap-1 p-1 rounded-lg bg-[var(--om-surface)] border border-[var(--om-border)] overflow-x-auto no-scrollbar max-w-full flex-1 lg:flex-initial">
               {sourcesList.map((source) => {
                 const active = source.id === activeSourceId;
                 return (
@@ -1136,7 +1136,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                           : setMovieSourceId(source.id)
                     }
                     className={`rounded-md px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
-                      active ? 'bg-[#E11D48] text-white' : 'text-zinc-400 hover:text-zinc-200'
+                      active ? 'bg-[var(--om-accent)] text-white' : 'text-[#999999] hover:text-neutral-200'
                     }`}
                   >
                     {source.label}
@@ -1158,7 +1158,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                     );
                   }
                 }}
-                className="rounded-lg border border-zinc-800 bg-[#111114] px-3 py-2 min-h-[40px] text-xs font-medium text-zinc-200 hover:border-zinc-700 hover:text-white transition-colors whitespace-nowrap shrink-0"
+                className="rounded-lg border border-[var(--om-border)] bg-[var(--om-surface)] px-3 py-2 min-h-[40px] text-xs font-medium text-[var(--om-text-secondary)] hover:border-[var(--om-border-strong)] hover:text-[var(--om-text)] transition-colors whitespace-nowrap shrink-0"
               >
                 Next server
               </button>
@@ -1167,10 +1167,10 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
         </div>
 
         {showDownloadPanel && (
-          <div className="mt-4 rounded-xl border border-zinc-800/80 bg-[#111114] p-5 space-y-4">
+          <div className="mt-4 rounded-lg border border-[var(--om-border)] bg-[var(--om-surface)] p-5 space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <h2 className="font-display text-base font-semibold text-white">
+                <h2 className="font-display text-base font-semibold text-[var(--om-text)]">
                   Download {enrichedMovie.title}
                   {isTv
                     ? ` · S${displaySeason} E${displayEpisode}`
@@ -1178,7 +1178,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                       ? ` · Ep ${displayEpisode}`
                       : ''}
                 </h2>
-                <p className="mt-1 max-w-2xl text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                <p className="mt-1 max-w-2xl text-xs sm:text-sm text-[var(--om-text-muted)] leading-relaxed">
                   Choose Streamrip for grouped MKV/MP4 download mirrors with resolution and size badges, or Vidrift to access its built-in file list.
                 </p>
               </div>
@@ -1186,7 +1186,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowStreamripEmbed((v) => !v)}
-                  className="rounded-lg border border-zinc-800 bg-[#070709] px-3.5 py-2 min-h-[40px] text-xs font-medium text-zinc-200 hover:border-zinc-700 hover:text-white transition-colors whitespace-nowrap shrink-0"
+                  className="rounded-lg border border-[var(--om-border)] bg-[var(--om-bg)] px-3.5 py-2 min-h-[40px] text-xs font-medium text-[var(--om-text-secondary)] hover:border-[var(--om-border-strong)] hover:text-[var(--om-text)] transition-colors whitespace-nowrap shrink-0"
                 >
                   {showStreamripEmbed ? 'Hide Streamrip preview' : 'Open Streamrip inline'}
                 </button>
@@ -1194,12 +1194,12 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
             </div>
 
             {streamripUrl || vidriftDownloadUrl ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-zinc-800/70 pt-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-[var(--om-border)] pt-4">
                 {streamripUrl && (
-                  <div className="flex flex-col justify-between gap-3 rounded-lg border border-zinc-800/80 bg-[#070709] p-4">
+                  <div className="flex flex-col justify-between gap-3 rounded-lg border border-[var(--om-border)] bg-[var(--om-bg)] p-4">
                     <div>
-                      <p className="text-sm font-semibold text-white">Streamrip Mirrors</p>
-                      <p className="mt-1 text-xs text-zinc-400 leading-relaxed">
+                      <p className="text-sm font-semibold text-[var(--om-text)]">Streamrip Mirrors</p>
+                      <p className="mt-1 text-xs text-[var(--om-text-muted)] leading-relaxed">
                         Multi-source MKV &amp; MP4 download links with quality badges, file sizes, and episode picker.
                       </p>
                     </div>
@@ -1208,7 +1208,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                         href={streamripUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#E11D48] px-4 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[#BE123C] transition-colors whitespace-nowrap"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--om-accent)] px-4 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[var(--om-accent-hover)] transition-colors whitespace-nowrap"
                       >
                         <Download className="w-3.5 h-3.5" />
                         Download on Streamrip
@@ -1218,10 +1218,10 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                 )}
 
                 {vidriftDownloadUrl && (
-                  <div className="flex flex-col justify-between gap-3 rounded-lg border border-zinc-800/80 bg-[#070709] p-4">
+                  <div className="flex flex-col justify-between gap-3 rounded-lg border border-[var(--om-border)] bg-[var(--om-bg)] p-4">
                     <div>
-                      <p className="text-sm font-semibold text-white">Vidrift Direct Files</p>
-                      <p className="mt-1 text-xs text-zinc-400 leading-relaxed">
+                      <p className="text-sm font-semibold text-[var(--om-text)]">Vidrift Direct Files</p>
+                      <p className="mt-1 text-xs text-[var(--om-text-muted)] leading-relaxed">
                         Also available inside Server 1 · Vidrift via the Download button beside Settings.
                       </p>
                     </div>
@@ -1230,7 +1230,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                         href={vidriftDownloadUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-[#111114] px-4 py-2 min-h-[40px] text-xs font-semibold text-zinc-100 hover:border-zinc-500 hover:text-white transition-colors whitespace-nowrap"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--om-border-strong)] bg-[var(--om-surface)] px-4 py-2 min-h-[40px] text-xs font-semibold text-[var(--om-text)] hover:border-[var(--om-text)] hover:text-[var(--om-text)] transition-colors whitespace-nowrap"
                       >
                         <ExternalLink className="w-3.5 h-3.5" />
                         Open Vidrift Download
@@ -1240,8 +1240,8 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                 )}
               </div>
             ) : (
-              <div className="border-t border-zinc-800/70 pt-4 flex flex-wrap items-center justify-between gap-3">
-                <p className="text-xs text-zinc-400">
+              <div className="border-t border-[var(--om-border)] pt-4 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-[var(--om-text-muted)]">
                   {resolvingDetails
                     ? 'Resolving TMDB ID for download links...'
                     : 'A TMDB ID is required for Streamrip and Vidrift download links.'}
@@ -1253,11 +1253,11 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                       value={manualTmdbInput}
                       onChange={(e) => setManualTmdbInput(e.target.value)}
                       placeholder="Enter TMDB ID (e.g. 27205)"
-                      className="rounded-lg border border-zinc-800 bg-[#070709] px-3 py-2 min-h-[40px] text-base sm:text-xs text-white placeholder:text-zinc-500 focus:border-[#E11D48] focus:outline-none"
+                      className="rounded-lg border border-[var(--om-border)] bg-[var(--om-bg)] px-3 py-2 min-h-[40px] text-base sm:text-xs text-[var(--om-text)] placeholder:text-[var(--om-text-dim)] focus:border-[var(--om-accent)] focus:outline-none"
                     />
                     <button
                       type="submit"
-                      className="rounded-lg bg-[#E11D48] px-3.5 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[#BE123C] transition-colors"
+                      className="rounded-lg bg-[var(--om-accent)] px-3.5 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[var(--om-accent-hover)] transition-colors"
                     >
                       Apply
                     </button>
@@ -1267,7 +1267,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
             )}
 
             {showStreamripEmbed && streamripUrl && (
-              <div className="overflow-hidden rounded-lg border border-zinc-800 bg-black">
+              <div className="overflow-hidden rounded-lg border border-[var(--om-border)] bg-black">
                 <iframe
                   src={streamripUrl}
                   title={`Streamrip download options for ${enrichedMovie.title}`}
@@ -1285,9 +1285,9 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
         )}
 
         {escapedTabsCount > 0 && !popupNoticeDismissed && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-[#111114] px-4 py-3 text-xs text-zinc-300">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--om-border)] bg-[var(--om-surface)] px-4 py-3 text-xs text-[var(--om-text-secondary)]">
             <span>
-              Popup tab detected ({escapedTabsCount}). Turn on <strong className="text-white">Ad Shield</strong> above to block iframe popups directly, or use DNS / extension blocking if a server requires Ad Shield off.
+              Popup tab detected ({escapedTabsCount}). Turn on <strong className="text-[var(--om-text)]">Ad Shield</strong> above to block iframe popups directly, or use DNS / extension blocking if a server requires Ad Shield off.
             </span>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               {!adShield && (
@@ -1298,7 +1298,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                     setFrameKey((k) => k + 1);
                     setPopupNoticeDismissed(true);
                   }}
-                  className="rounded-md bg-emerald-600 px-3 py-1.5 min-h-[34px] text-xs font-semibold text-white hover:bg-emerald-500 transition-colors whitespace-nowrap"
+                  className="rounded-md bg-[var(--om-accent)] px-3 py-1.5 min-h-[34px] font-mono text-xs font-bold text-white hover:bg-[var(--om-accent-hover)] transition-colors whitespace-nowrap"
                 >
                   Turn On Ad Shield
                 </button>
@@ -1309,14 +1309,14 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                   setShowAdBlockerPanel(true);
                   setPopupNoticeDismissed(true);
                 }}
-                className="rounded-md bg-[#E11D48] px-3 py-1.5 min-h-[34px] text-xs font-semibold text-white hover:bg-[#BE123C] transition-colors whitespace-nowrap"
+                className="rounded-md bg-[var(--om-accent)] px-3 py-1.5 min-h-[34px] text-xs font-semibold text-white hover:bg-[var(--om-accent-hover)] transition-colors whitespace-nowrap"
               >
                 Open Blocker Setup
               </button>
               <button
                 type="button"
                 onClick={() => setPopupNoticeDismissed(true)}
-                className="rounded-md px-2 py-1.5 text-zinc-400 hover:text-white transition-colors"
+                className="rounded-md px-2 py-1.5 text-[var(--om-text-muted)] hover:text-[var(--om-text)] transition-colors"
               >
                 Dismiss
               </button>
@@ -1338,16 +1338,16 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
 
         {/* TV Season & Episode Navigator OR Anime Episode Navigator */}
         {(isTv || isAnime) && (
-          <div className="mt-8 rounded-xl border border-zinc-800/80 bg-[#111114] p-5 sm:p-6 space-y-5">
+          <div className="mt-8 rounded-lg border border-[var(--om-border)] bg-[var(--om-surface)] p-5 sm:p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
-                <h2 className="font-display text-lg font-semibold text-white">
+                <h2 className="font-display text-lg font-semibold text-[var(--om-text)]">
                   {isAnime
                     ? `Episode ${displayEpisode}${enrichedMovie.totalEpisodes ? ` of ${enrichedMovie.totalEpisodes}` : ''}`
                     : `Season ${displaySeason} · Episode ${displayEpisode}${currentEpisodeMeta ? ` — ${currentEpisodeMeta.title}` : ''}`}
                 </h2>
                 {!isAnime && currentEpisodeMeta?.overview && (
-                  <p className="mt-1 text-xs sm:text-sm text-zinc-400 max-w-2xl">
+                  <p className="mt-1 text-xs sm:text-sm text-[var(--om-text-muted)] max-w-2xl">
                     {currentEpisodeMeta.overview}
                   </p>
                 )}
@@ -1355,12 +1355,12 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 {isAnime && (
-                  <div className="inline-flex items-center rounded-lg border border-zinc-800 bg-[#070709] p-1">
+                  <div className="inline-flex items-center rounded-lg border border-[var(--om-border)] bg-[var(--om-bg)] p-1">
                     <button
                       type="button"
                       onClick={() => setAnimeDub(false)}
                       className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                        !animeDub ? 'bg-[#E11D48] text-white' : 'text-zinc-400 hover:text-zinc-200'
+                        !animeDub ? 'bg-[var(--om-accent)] text-white' : 'text-[#999999] hover:text-neutral-200'
                       }`}
                     >
                       Sub
@@ -1369,7 +1369,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                       type="button"
                       onClick={() => setAnimeDub(true)}
                       className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                        animeDub ? 'bg-[#E11D48] text-white' : 'text-zinc-400 hover:text-zinc-200'
+                        animeDub ? 'bg-[var(--om-accent)] text-white' : 'text-[#999999] hover:text-neutral-200'
                       }`}
                     >
                       Dub
@@ -1381,7 +1381,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                   type="button"
                   onClick={() => handleStepEpisode(-1)}
                   disabled={(isAnime || displaySeason <= 1) && displayEpisode <= 1}
-                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-[#070709] px-3.5 py-2 min-h-[42px] text-xs font-medium text-zinc-200 hover:border-zinc-700 disabled:opacity-40 transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--om-border)] bg-[var(--om-bg)] px-3.5 py-2 min-h-[42px] text-xs font-medium text-[var(--om-text-secondary)] hover:border-[var(--om-border-strong)] disabled:opacity-40 transition-colors whitespace-nowrap"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                   Prev Ep
@@ -1389,7 +1389,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                 <button
                   type="button"
                   onClick={() => handleStepEpisode(1)}
-                  className="inline-flex items-center gap-1 rounded-lg bg-[#E11D48] px-3.5 py-2 min-h-[42px] text-xs font-semibold text-white hover:bg-[#BE123C] transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1 rounded-lg bg-[var(--om-accent)] px-3.5 py-2 min-h-[42px] text-xs font-semibold text-white hover:bg-[var(--om-accent-hover)] transition-colors whitespace-nowrap"
                 >
                   Next Ep
                   <ChevronRight className="w-3.5 h-3.5" />
@@ -1398,7 +1398,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
             </div>
 
             {/* Season Tabs (TV) + Manual Episode Jump */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800/70 pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--om-border)] pt-4">
               {isTv ? (
                 <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full pb-1">
                   {seasonsList.map((sNum) => (
@@ -1415,8 +1415,8 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                       }}
                       className={`rounded-lg px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 text-xs font-medium transition-colors whitespace-nowrap shrink-0 tabular-nums ${
                         displaySeason === sNum
-                          ? 'bg-zinc-100 text-zinc-950'
-                          : 'bg-[#070709] text-zinc-400 border border-zinc-800 hover:text-white'
+                          ? 'bg-[var(--om-inverted-bg)] text-[var(--om-inverted-text)]'
+                          : 'bg-[var(--om-bg)] text-[var(--om-text-muted)] border border-[var(--om-border)] hover:text-[var(--om-text)]'
                       }`}
                     >
                       Season {sNum}
@@ -1424,12 +1424,12 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                   ))}
                 </div>
               ) : (
-                <span className="text-xs text-zinc-400">
+                <span className="text-xs text-[var(--om-text-muted)]">
                   Select an episode below or jump directly by episode number.
                 </span>
               )}
 
-              <div className="flex items-center gap-2 text-xs text-zinc-400">
+              <div className="flex items-center gap-2 text-xs text-[var(--om-text-muted)]">
                 {isTv && (
                   <label className="flex items-center gap-1.5">
                     <span>S</span>
@@ -1441,7 +1441,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                         setSyncedEpisode(null);
                         setSeason(Math.max(1, Number(e.target.value) || 1));
                       }}
-                      className="w-14 rounded-md border border-zinc-800 bg-[#070709] px-2 py-1.5 text-base sm:text-xs text-white tabular-nums focus:border-[#E11D48] focus:outline-none"
+                      className="w-14 rounded-md border border-[var(--om-border)] bg-[var(--om-bg)] px-2 py-1.5 text-base sm:text-xs text-[var(--om-text)] tabular-nums focus:border-[var(--om-accent)] focus:outline-none"
                     />
                   </label>
                 )}
@@ -1455,7 +1455,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                       setSyncedEpisode(null);
                       setEpisode(Math.max(1, Number(e.target.value) || 1));
                     }}
-                    className="w-16 rounded-md border border-zinc-800 bg-[#070709] px-2 py-1.5 text-base sm:text-xs text-white tabular-nums focus:border-[#E11D48] focus:outline-none"
+                    className="w-16 rounded-md border border-[var(--om-border)] bg-[var(--om-bg)] px-2 py-1.5 text-base sm:text-xs text-[var(--om-text)] tabular-nums focus:border-[var(--om-accent)] focus:outline-none"
                   />
                 </label>
               </div>
@@ -1484,8 +1484,8 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                       }}
                       className={`rounded-lg border px-2.5 py-2 text-xs font-mono tabular-nums transition-colors ${
                         isCurrent
-                          ? 'border-[#E11D48] bg-[#E11D48] text-white font-semibold'
-                          : 'border-zinc-800/80 bg-[#070709] text-zinc-300 hover:border-zinc-700 hover:text-white'
+                          ? 'border-[var(--om-accent)] bg-[var(--om-accent)] text-white font-semibold'
+                          : 'border-[var(--om-border)] bg-[var(--om-bg)] text-[var(--om-text-secondary)] hover:border-[var(--om-border-strong)] hover:text-[var(--om-text)]'
                       }`}
                     >
                       Ep {ep.episode}
@@ -1500,12 +1500,12 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                       }}
                       className={`text-left rounded-lg border px-3.5 py-2.5 transition-colors ${
                         isCurrent
-                          ? 'border-[#E11D48] bg-[#E11D48]/15 text-white'
-                          : 'border-zinc-800/80 bg-[#070709] text-zinc-300 hover:border-zinc-700 hover:text-white'
+                          ? 'border-[var(--om-accent)] bg-[var(--om-accent)]/15 text-[var(--om-text)]'
+                          : 'border-[var(--om-border)] bg-[var(--om-bg)] text-[var(--om-text-secondary)] hover:border-[var(--om-border-strong)] hover:text-[var(--om-text)]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
+                        <span className="font-mono text-[11px] text-[var(--om-text-muted)] tabular-nums">
                           E{String(ep.episode).padStart(2, '0')}
                         </span>
                         {isCurrent && (
@@ -1522,9 +1522,9 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
         )}
 
         {/* Film / Series / Anime Dossier */}
-        <div className="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 border-b border-zinc-800/80 pb-10">
+        <div className="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 border-b border-[var(--om-border)] pb-10">
           <div className="lg:col-span-8 space-y-4">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400 tabular-nums">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--om-text-muted)] tabular-nums">
               {isAnime && <span>Anime</span>}
               {isTv && <span>TV Series</span>}
               {(isAnime || isTv) && enrichedMovie.year && <span aria-hidden="true">·</span>}
@@ -1551,68 +1551,68 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
               )}
             </div>
 
-            <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-white text-balance">
+            <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[var(--om-text)] text-balance">
               {enrichedMovie.title}
             </h1>
 
             {enrichedMovie.synopsis && (
-              <p className="max-w-2xl text-[15px] leading-relaxed text-zinc-300">
+              <p className="max-w-2xl text-[15px] leading-relaxed text-[var(--om-text-secondary)]">
                 {enrichedMovie.synopsis}
               </p>
             )}
           </div>
 
-          <dl className="lg:col-span-4 space-y-3 border-t lg:border-t-0 lg:border-l border-zinc-800/80 pt-5 lg:pt-0 lg:pl-8 text-sm">
+          <dl className="lg:col-span-4 space-y-3 border-t lg:border-t-0 lg:border-l border-[var(--om-border)] pt-5 lg:pt-0 lg:pl-8 text-sm">
             {enrichedMovie.director && (
-              <div className="flex justify-between gap-4 border-b border-zinc-800/60 pb-2.5">
-                <dt className="text-zinc-500 shrink-0">
+              <div className="flex justify-between gap-4 border-b border-[var(--om-border)] pb-2.5">
+                <dt className="text-[var(--om-text-dim)] shrink-0">
                   {isAnime ? 'Studio' : isTv ? 'Creator' : 'Director'}
                 </dt>
-                <dd className="text-zinc-200 text-right">{enrichedMovie.director}</dd>
+                <dd className="text-[var(--om-text-secondary)] text-right">{enrichedMovie.director}</dd>
               </div>
             )}
             {enrichedMovie.cast && (
-              <div className="flex justify-between gap-4 border-b border-zinc-800/60 pb-2.5">
-                <dt className="text-zinc-500 shrink-0">{isAnime ? 'Romaji / Format' : 'Cast'}</dt>
-                <dd className="text-zinc-200 text-right">{enrichedMovie.cast}</dd>
+              <div className="flex justify-between gap-4 border-b border-[var(--om-border)] pb-2.5">
+                <dt className="text-[var(--om-text-dim)] shrink-0">{isAnime ? 'Romaji / Format' : 'Cast'}</dt>
+                <dd className="text-[var(--om-text-secondary)] text-right">{enrichedMovie.cast}</dd>
               </div>
             )}
             {enrichedMovie.languages && enrichedMovie.languages.length > 0 && (
-              <div className="flex justify-between gap-4 border-b border-zinc-800/60 pb-2.5">
-                <dt className="text-zinc-500 shrink-0">Languages</dt>
-                <dd className="text-zinc-200 text-right">{enrichedMovie.languages.join(', ')}</dd>
+              <div className="flex justify-between gap-4 border-b border-[var(--om-border)] pb-2.5">
+                <dt className="text-[var(--om-text-dim)] shrink-0">Languages</dt>
+                <dd className="text-[var(--om-text-secondary)] text-right">{enrichedMovie.languages.join(', ')}</dd>
               </div>
             )}
             {enrichedMovie.regions && enrichedMovie.regions.length > 0 && (
-              <div className="flex justify-between gap-4 border-b border-zinc-800/60 pb-2.5">
-                <dt className="text-zinc-500 shrink-0">Region</dt>
-                <dd className="text-zinc-200 text-right">{enrichedMovie.regions.join(', ')}</dd>
+              <div className="flex justify-between gap-4 border-b border-[var(--om-border)] pb-2.5">
+                <dt className="text-[var(--om-text-dim)] shrink-0">Region</dt>
+                <dd className="text-[var(--om-text-secondary)] text-right">{enrichedMovie.regions.join(', ')}</dd>
               </div>
             )}
             {enrichedMovie.awards && (
-              <div className="flex justify-between gap-4 border-b border-zinc-800/60 pb-2.5">
-                <dt className="text-zinc-500 shrink-0">Recognition</dt>
-                <dd className="text-zinc-200 text-right">{enrichedMovie.awards}</dd>
+              <div className="flex justify-between gap-4 border-b border-[var(--om-border)] pb-2.5">
+                <dt className="text-[var(--om-text-dim)] shrink-0">Recognition</dt>
+                <dd className="text-[var(--om-text-secondary)] text-right">{enrichedMovie.awards}</dd>
               </div>
             )}
             {!isAnime && enrichedMovie.tmdbId && (
-              <div className="flex justify-between gap-4 border-b border-zinc-800/60 pb-2.5">
-                <dt className="text-zinc-500 shrink-0">TMDB ID</dt>
-                <dd className="font-mono text-xs text-zinc-200">{enrichedMovie.tmdbId}</dd>
+              <div className="flex justify-between gap-4 border-b border-[var(--om-border)] pb-2.5">
+                <dt className="text-[var(--om-text-dim)] shrink-0">TMDB ID</dt>
+                <dd className="font-mono text-xs text-[var(--om-text-secondary)]">{enrichedMovie.tmdbId}</dd>
               </div>
             )}
             {(isAnime || /^tt\d+$/i.test(enrichedMovie.imdbId)) && (
               <div className="flex items-center justify-between gap-4">
-                <dt className="text-zinc-500 shrink-0">{isAnime ? 'AniList ID' : 'IMDb ID'}</dt>
+                <dt className="text-[var(--om-text-dim)] shrink-0">{isAnime ? 'AniList ID' : 'IMDb ID'}</dt>
                 <dd className="flex items-center gap-2">
-                  <span className="font-mono text-xs text-zinc-200">{primaryIdToCopy}</span>
+                  <span className="font-mono text-xs text-[var(--om-text-secondary)]">{primaryIdToCopy}</span>
                   <button
                     type="button"
                     onClick={handleCopyId}
                     aria-label={isAnime ? 'Copy AniList ID' : 'Copy IMDb ID'}
-                    className="inline-flex items-center justify-center rounded-md border border-zinc-800 p-1.5 text-zinc-400 hover:text-white hover:border-zinc-700 transition-colors"
+                    className="inline-flex items-center justify-center rounded-md border border-[var(--om-border)] p-1.5 text-[var(--om-text-muted)] hover:text-[var(--om-text)] hover:border-[var(--om-border-strong)] transition-colors"
                   >
-                    {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copied ? <Check className="w-3.5 h-3.5 text-[var(--om-text)]" /> : <Copy className="w-3.5 h-3.5" />}
                   </button>
                 </dd>
               </div>
@@ -1622,7 +1622,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
 
         {/* Related */}
         <div className="mt-10">
-          <h2 className="font-display text-xl font-semibold tracking-tight text-white mb-5">
+          <h2 className="font-display text-xl font-semibold tracking-tight text-[var(--om-text)] mb-5">
             Recommended Next
           </h2>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-x-3.5 gap-y-6 sm:gap-5">

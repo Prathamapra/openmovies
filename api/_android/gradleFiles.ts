@@ -175,9 +175,9 @@ dependencies {
       name: 'app/src/main/res/values/colors.xml',
       content: `<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="cinema_bg">#070709</color>
-    <color name="cinema_surface">#111114</color>
-    <color name="crimson_accent">#E11D48</color>
+    <color name="cinema_bg">#000000</color>
+    <color name="cinema_surface">#0A0A0A</color>
+    <color name="crimson_accent">#D71921</color>
 </resources>
 `,
     },
@@ -202,8 +202,14 @@ dependencies {
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:fillColor="#E11D48"
-        android:pathData="M38,32 L78,54 L38,76 Z" />
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:pathData="M54,24 A30,30 0 1,1 53.9,24" />
+    <path
+        android:fillColor="#D71921"
+        android:pathData="M45,38 L72,54 L45,70 Z" />
 </vector>
 `,
     },

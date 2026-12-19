@@ -25,16 +25,16 @@ export const WatchlistPage: React.FC<WatchlistPageProps> = ({
   return (
     <div className="mx-auto max-w-[1440px] px-4 sm:px-8 py-6 sm:py-10 pb-14 sm:pb-20 space-y-10 sm:space-y-14">
       <section aria-labelledby="watchlist-heading">
-        <header className="flex flex-wrap items-baseline justify-between gap-4 border-b border-zinc-800/80 pb-5 sm:pb-6">
+        <header className="flex flex-wrap items-baseline justify-between gap-4 border-b border-[var(--om-border)] pb-5 sm:pb-6">
           <div>
-            <h1 id="watchlist-heading" className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-white">
+            <h1 id="watchlist-heading" className="font-dot text-2xl sm:text-4xl font-bold tracking-wide text-[var(--om-text)]">
               Your Watchlist
             </h1>
-            <p className="mt-1.5 sm:mt-2 text-sm sm:text-[15px] text-zinc-400">
+            <p className="mt-1.5 sm:mt-2 text-sm sm:text-[15px] text-[var(--om-text-muted)]">
               Films saved locally in your browser for quick playback.
             </p>
           </div>
-          <span className="text-xs text-zinc-400 tabular-nums">
+          <span className="text-xs text-[var(--om-text-muted)] tabular-nums">
             {watchlist.length} {watchlist.length === 1 ? 'saved film' : 'saved films'}
           </span>
         </header>
@@ -52,15 +52,15 @@ export const WatchlistPage: React.FC<WatchlistPageProps> = ({
             ))}
           </div>
         ) : (
-          <div className="mt-6 sm:mt-8 rounded-xl border border-zinc-800/80 bg-[#111114] px-6 py-14 sm:py-16 text-center">
-            <h2 className="font-display text-xl font-semibold text-white">Your watchlist is empty</h2>
-            <p className="mt-2 max-w-md mx-auto text-sm text-zinc-400">
+          <div className="mt-6 sm:mt-8 rounded-lg border border-[var(--om-border)] bg-[var(--om-surface)] px-6 py-14 sm:py-16 text-center">
+            <h2 className="font-display text-xl font-semibold text-[var(--om-text)]">Your watchlist is empty</h2>
+            <p className="mt-2 max-w-md mx-auto text-sm text-[var(--om-text-muted)]">
               Bookmark any film from Home, Discover, or Search to keep it ready here.
             </p>
             <button
               type="button"
               onClick={onGoDiscover}
-              className="mt-5 rounded-lg bg-[#E11D48] px-5 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[#BE123C] transition-colors"
+              className="mt-5 rounded-lg bg-[var(--om-accent)] px-5 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-[var(--om-accent-hover)] transition-colors"
             >
               Explore Discover
             </button>
@@ -70,14 +70,14 @@ export const WatchlistPage: React.FC<WatchlistPageProps> = ({
 
       {recentMovies.length > 0 && (
         <section aria-labelledby="history-heading">
-          <div className="flex items-center justify-between gap-4 border-b border-zinc-800/80 pb-4 mb-5 sm:mb-6">
-            <h2 id="history-heading" className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-white">
+          <div className="flex items-center justify-between gap-4 border-b border-[var(--om-border)] pb-4 mb-5 sm:mb-6">
+            <h2 id="history-heading" className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-[var(--om-text)]">
               Recently Watched
             </h2>
             <button
               type="button"
               onClick={onClearHistory}
-              className="inline-flex items-center gap-1.5 min-h-[40px] px-2 text-xs font-medium text-zinc-400 hover:text-white transition-colors"
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-2 text-xs font-medium text-[var(--om-text-muted)] hover:text-[var(--om-text)] transition-colors"
             >
               <Trash2 className="w-3.5 h-3.5" />
               Clear history

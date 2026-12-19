@@ -168,7 +168,7 @@ export const CURATED_MOVIES: Movie[] = [
     backdropUrl: backdropUrl('tt0364569'),
     languages: ['Korean'],
     regions: ['South Korea'],
-    palette: { from: '#28151d', to: '#08080a', accent: '#e11d48' },
+    palette: { from: '#28151d', to: '#08080a', accent: '#D71921' },
     collection: 'Acclaimed Thrillers',
   },
   {
@@ -600,7 +600,7 @@ export const CURATED_MOVIES: Movie[] = [
     backdropUrl: backdropUrl('tt0118694'),
     languages: ['Cantonese'],
     regions: ['Hong Kong'],
-    palette: { from: '#2f1416', to: '#0a0707', accent: '#e11d48' },
+    palette: { from: '#2f1416', to: '#0a0707', accent: '#D71921' },
     collection: 'Essential Cinema',
   },
   {
@@ -751,7 +751,7 @@ export const CURATED_TV_SHOWS: Movie[] = [
     backdropUrl: backdropUrl('tt3107288'),
     languages: ['English'],
     regions: ['United States'],
-    palette: { from: '#2e1114', to: '#080707', accent: '#e11d48' },
+    palette: { from: '#2e1114', to: '#080707', accent: '#D71921' },
   },
   {
     imdbId: 'tt0903747',
@@ -976,7 +976,7 @@ export const CURATED_ANIME: Movie[] = [
     backdropUrl: 'https://s4.anilist.co/file/anilistcdn/media/anime/banner/113415-jQBSkxWAAk83.jpg',
     languages: ['Japanese'],
     regions: ['Japan'],
-    palette: { from: '#1e1629', to: '#07060a', accent: '#e11d48' },
+    palette: { from: '#1e1629', to: '#07060a', accent: '#D71921' },
   },
   {
     imdbId: 'al-151807',

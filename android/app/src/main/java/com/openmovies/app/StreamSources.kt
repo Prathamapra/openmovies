@@ -11,25 +11,26 @@ data class StreamServer(
 object StreamSources {
 
     const val VIDRIFT_ORIGIN = "https://embed.vidrift.net"
+    var brandColorHex: String = "d71921"
 
     val MOVIE_SERVERS = listOf(
         StreamServer("vidrift-movie", "Server 1 · Vidrift", requiresTmdb = true),
-        StreamServer("multiembed-movie", "Server 2 · MultiEmbed"),
-        StreamServer("apiplayer-movie", "Server 3 · ApiPlayer", requiresTmdb = true),
-        StreamServer("2embed", "Server 4 · 2Embed"),
-        StreamServer("vidsrc-mov", "Server 5 · VidSrc.mov"),
-        StreamServer("vidsrc-buzz", "Server 6 · VidSrc.buzz"),
-        StreamServer("111movies", "Server 7 · 111Movies")
+        StreamServer("apiplayer-movie", "Server 2 · ApiPlayer", requiresTmdb = true),
+        StreamServer("2embed", "Server 3 · 2Embed"),
+        StreamServer("vidsrc-mov", "Server 4 · VidSrc.mov"),
+        StreamServer("vidsrc-buzz", "Server 5 · VidSrc.buzz"),
+        StreamServer("111movies", "Server 6 · 111Movies"),
+        StreamServer("multiembed-movie", "Server 7 · MultiEmbed")
     )
 
     val TV_SERVERS = listOf(
         StreamServer("vidrift-tv", "Server 1 · Vidrift", requiresTmdb = true),
-        StreamServer("multiembed-tv", "Server 2 · MultiEmbed"),
-        StreamServer("apiplayer-tv", "Server 3 · ApiPlayer", requiresTmdb = true),
-        StreamServer("111movies-tv", "Server 4 · 111Movies"),
-        StreamServer("vidsrc-mov-tv", "Server 5 · VidSrc.mov"),
-        StreamServer("vidsrc-buzz-tv", "Server 6 · VidSrc.buzz"),
-        StreamServer("2embed-tv", "Server 7 · 2Embed")
+        StreamServer("apiplayer-tv", "Server 2 · ApiPlayer", requiresTmdb = true),
+        StreamServer("111movies-tv", "Server 3 · 111Movies"),
+        StreamServer("vidsrc-mov-tv", "Server 4 · VidSrc.mov"),
+        StreamServer("vidsrc-buzz-tv", "Server 5 · VidSrc.buzz"),
+        StreamServer("2embed-tv", "Server 6 · 2Embed"),
+        StreamServer("multiembed-tv", "Server 7 · MultiEmbed")
     )
 
     val ANIME_SERVERS = listOf(
@@ -55,7 +56,7 @@ object StreamSources {
         if (!cleanTitle.isNullOrEmpty() && !GENERIC_TITLE_REGEX.matches(cleanTitle)) {
             builder.appendQueryParameter("title", cleanTitle)
         }
-        builder.appendQueryParameter("brandColor", "e11d48")
+        builder.appendQueryParameter("brandColor", brandColorHex)
         if (!poster.isNullOrBlank() && poster.startsWith("https://", ignoreCase = true)) {
             builder.appendQueryParameter("poster", poster)
         }

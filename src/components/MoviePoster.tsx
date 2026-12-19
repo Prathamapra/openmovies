@@ -10,9 +10,9 @@ interface MoviePosterProps {
 }
 
 const DEFAULT_PALETTE = {
-  from: '#1e1b24',
-  to: '#09090b',
-  accent: '#e11d48',
+  from: '#121212',
+  to: '#000000',
+  accent: '#D71921',
 };
 
 function getGenreMotif(genres: string[], accent: string) {
@@ -77,12 +77,12 @@ export const MoviePoster: React.FC<MoviePosterProps> = ({
 
   return (
     <article className="group flex flex-col">
-      <div className="relative aspect-[3/4] w-full overflow-hidden rounded-xl bg-[#111114] border border-zinc-800/80 transition-colors duration-200 group-hover:border-zinc-700">
+      <div className="relative aspect-[3/4] w-full overflow-hidden rounded-lg bg-[var(--om-surface)] border border-[var(--om-border)] transition-colors duration-200 group-hover:border-[var(--om-border-strong)]">
         <button
           type="button"
           onClick={() => onPlay(movie)}
           aria-label={`Watch ${movie.title}`}
-          className="block w-full h-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48] focus-visible:ring-offset-2 focus-visible:ring-offset-[#070709]"
+          className="block w-full h-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--om-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--om-bg)]"
         >
           {showImage ? (
             <img
@@ -94,35 +94,30 @@ export const MoviePoster: React.FC<MoviePosterProps> = ({
               className="w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]"
             />
           ) : (
-            <div
-              className="w-full h-full flex flex-col justify-between p-5 transition-transform duration-300 ease-out group-hover:scale-[1.03]"
-              style={{
-                background: `radial-gradient(circle at 80% 18%, ${palette.accent}24 0%, transparent 55%), linear-gradient(160deg, ${palette.from} 0%, ${palette.to} 100%)`,
-              }}
-            >
-              <div className="flex items-center justify-between text-[11px] font-mono text-zinc-400 tabular-nums">
-                <span>{movie.year || 'FILM'}</span>
+            <div className="w-full h-full flex flex-col justify-between p-4 dot-surface transition-transform duration-300 ease-out group-hover:scale-[1.03]">
+              <div className="flex items-center justify-between text-[11px] font-mono text-[var(--om-text-muted)] tabular-nums">
+                <span>{movie.year || 'Film'}</span>
                 <span>{movie.imdbId}</span>
               </div>
 
               <div className="flex items-center justify-center my-auto">
-                {getGenreMotif(movie.genres, palette.accent)}
+                {getGenreMotif(movie.genres, palette.accent || '#D71921')}
               </div>
 
-              <div className="space-y-1.5 border-t border-white/10 pt-3">
-                <p className="font-display text-lg font-semibold leading-tight tracking-tight text-zinc-100 line-clamp-2">
+              <div className="space-y-1 border-t border-dashed border-[var(--om-border)] pt-3">
+                <p className="font-sans text-base font-semibold leading-tight tracking-tight text-[var(--om-text)] line-clamp-2">
                   {movie.title}
                 </p>
                 {movie.director && (
-                  <p className="text-xs text-zinc-400 truncate">{movie.director}</p>
+                  <p className="text-xs text-[var(--om-text-muted)] truncate">{movie.director}</p>
                 )}
               </div>
             </div>
           )}
 
           {/* Hover Scrim & Play Affordance */}
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-within:opacity-100 flex items-center justify-center">
-            <span className="inline-flex items-center gap-2 rounded-lg bg-[#E11D48] px-4 py-2 text-xs font-semibold text-white shadow-lg">
+          <div className="pointer-events-none absolute inset-0 bg-black/65 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-within:opacity-100 flex items-center justify-center">
+            <span className="inline-flex items-center gap-2 rounded-md bg-[var(--om-accent)] px-4 py-2 font-mono text-xs font-bold text-white">
               <Play className="w-3.5 h-3.5 fill-current" />
               Watch
             </span>
@@ -137,10 +132,10 @@ export const MoviePoster: React.FC<MoviePosterProps> = ({
             onToggleSave(movie);
           }}
           aria-label={isSaved ? `Remove ${movie.title} from watchlist` : `Save ${movie.title} to watchlist`}
-          className={`absolute top-2 right-2 inline-flex items-center justify-center w-11 h-11 md:w-9 md:h-9 rounded-lg border transition-colors duration-150 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48] ${
+          className={`absolute top-2 right-2 inline-flex items-center justify-center w-11 h-11 md:w-9 md:h-9 rounded-md border transition-colors duration-150 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--om-accent)] ${
             isSaved
-              ? 'bg-[#E11D48] border-[#E11D48] text-white'
-              : 'bg-black/75 border-white/15 text-zinc-200 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 hover:bg-black/90'
+              ? 'bg-[var(--om-accent)] border-[var(--om-accent)] text-white'
+              : 'bg-black/85 border-[#333333] text-neutral-200 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 hover:border-white'
           }`}
         >
           <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`} />
@@ -152,15 +147,15 @@ export const MoviePoster: React.FC<MoviePosterProps> = ({
         <button
           type="button"
           onClick={() => onPlay(movie)}
-          className="block w-full text-left font-display text-sm font-semibold text-zinc-100 hover:text-white truncate transition-colors"
+          className="block w-full text-left font-sans text-sm font-semibold text-[var(--om-text)] hover:text-[var(--om-accent)] truncate transition-colors"
         >
           {movie.title}
         </button>
-        <div className="mt-0.5 flex items-center gap-1.5 text-xs text-zinc-400 tabular-nums truncate">
+        <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[11px] text-[var(--om-text-muted)] tabular-nums truncate">
           {metaParts.map((part, idx) => (
             <React.Fragment key={`${part}-${idx}`}>
-              {idx > 0 && <span aria-hidden="true">·</span>}
-              <span className={part.startsWith('tt') ? 'font-mono text-[11px]' : ''}>{part}</span>
+              {idx > 0 && <span aria-hidden="true">/</span>}
+              <span>{part}</span>
             </React.Fragment>
           ))}
         </div>

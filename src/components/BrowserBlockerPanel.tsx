@@ -149,12 +149,12 @@ export const BrowserBlockerPanel: React.FC<BrowserBlockerPanelProps> = ({
     return (
       <section
         aria-label="Browser popup blocker status"
-        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-950/20 px-4 py-3 text-xs"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--om-border-strong)] bg-[var(--om-surface)] px-4 py-3 text-xs"
       >
-        <div className="flex items-center gap-2.5 text-emerald-200">
-          <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+        <div className="flex items-center gap-2.5 text-[var(--om-text-secondary)]">
+          <ShieldCheck className="w-4 h-4 text-[var(--om-text)] shrink-0" />
           <span>
-            <strong className="font-semibold text-white">Open Movies Blocker Active</strong> — Popups &amp; ad trackers are blocked across all 7 servers without sandboxing.
+            <strong className="font-semibold text-[var(--om-text)]">Open Movies Blocker Active</strong> — Popups &amp; ad trackers are blocked across all 7 servers without sandboxing.
           </span>
         </div>
         <div className="flex items-center gap-2.5 shrink-0">
@@ -162,7 +162,7 @@ export const BrowserBlockerPanel: React.FC<BrowserBlockerPanelProps> = ({
             <a
               href={apkStatus.downloadUrl}
               download="OpenMovies.apk"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#E11D48] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#BE123C] transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--om-accent)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[var(--om-accent-hover)] transition-colors whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" />
               Android APK
@@ -173,7 +173,7 @@ export const BrowserBlockerPanel: React.FC<BrowserBlockerPanelProps> = ({
               type="button"
               onClick={onDismiss}
               aria-label="Dismiss status"
-              className="text-zinc-400 hover:text-white transition-colors"
+              className="text-[var(--om-text-muted)] hover:text-[var(--om-text)] transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
@@ -186,26 +186,26 @@ export const BrowserBlockerPanel: React.FC<BrowserBlockerPanelProps> = ({
   return (
     <section
       aria-label="Browser popup and ad blocker"
-      className="rounded-xl border border-zinc-800/80 bg-[#111114] p-4 sm:p-5 space-y-4"
+      className="rounded-lg border border-[var(--om-border)] dot-surface p-4 sm:p-5 space-y-4"
     >
       {/* Top Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="flex items-start gap-3 min-w-0">
-          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#E11D48]/30 bg-[#E11D48]/15 text-[#E11D48]">
+          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--om-accent)]/30 bg-[var(--om-accent)]/15 text-[var(--om-accent)]">
             <ShieldCheck className="w-5 h-5" />
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-display text-base font-semibold text-white">
+              <h2 className="font-display text-base font-semibold text-[var(--om-text)]">
                 {extensionActive
                   ? 'Open Movies Blocker Active'
                   : '1-Minute Popup & Ad Blocker Setup'}
               </h2>
-              <span className="text-[11px] font-medium text-zinc-400">
+              <span className="text-[11px] font-medium text-[var(--om-text-muted)]">
                 Detected: {env.browserLabel}
               </span>
             </div>
-            <p className="mt-0.5 text-xs sm:text-sm text-zinc-400 leading-relaxed">
+            <p className="mt-0.5 text-xs sm:text-sm text-[var(--om-text-muted)] leading-relaxed">
               Stops popup tabs on Vidrift, VidSrc, 2Embed, and 111Movies without sandboxing.
             </p>
           </div>
@@ -218,8 +218,8 @@ export const BrowserBlockerPanel: React.FC<BrowserBlockerPanelProps> = ({
               onClick={onToggleFocusGuard}
               className={`rounded-lg border px-3 py-2 min-h-[38px] text-xs font-medium transition-colors whitespace-nowrap ${
                 focusGuard
-                  ? 'border-zinc-600 bg-zinc-100 text-zinc-950 hover:bg-white'
-                  : 'border-zinc-800 bg-[#070709] text-zinc-400 hover:text-zinc-200'
+                  ? 'border-white bg-[var(--om-inverted-bg)] text-[var(--om-inverted-text)] hover:bg-neutral-200'
+                  : 'border-[var(--om-border)] bg-[var(--om-bg)] text-[var(--om-text-muted)] hover:text-[var(--om-text-secondary)]'
               }`}
             >
               {focusGuard ? 'Focus Guard On' : 'Focus Guard Off'}
@@ -230,7 +230,7 @@ export const BrowserBlockerPanel: React.FC<BrowserBlockerPanelProps> = ({
             type="button"
             onClick={() => setShowAllOptions((v) => !v)}
             aria-expanded={showAllOptions}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-[#070709] px-3 py-2 min-h-[38px] text-xs font-medium text-zinc-300 hover:border-zinc-600 hover:text-white transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--om-border)] bg-[var(--om-bg)] px-3 py-2 min-h-[38px] text-xs font-medium text-[var(--om-text-secondary)] hover:border-[var(--om-text)] hover:text-[var(--om-text)] transition-colors whitespace-nowrap"
           >
             {showAllOptions ? 'Collapse' : 'Show Setup'}
             {showAllOptions ? (
@@ -245,7 +245,7 @@ export const BrowserBlockerPanel: React.FC<BrowserBlockerPanelProps> = ({
               type="button"
               onClick={onDismiss}
               aria-label="Hide popup blocker setup"
-              className="inline-flex items-center justify-center rounded-lg border border-zinc-800 bg-[#070709] p-2 min-h-[38px] min-w-[38px] text-zinc-400 hover:border-zinc-600 hover:text-white transition-colors"
+              className="inline-flex items-center justify-center rounded-lg border border-[var(--om-border)] bg-[var(--om-bg)] p-2 min-h-[38px] min-w-[38px] text-[var(--om-text-muted)] hover:border-[var(--om-text)] hover:text-[var(--om-text)] transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
@@ -254,7 +254,7 @@ export const BrowserBlockerPanel: React.FC<BrowserBlockerPanelProps> = ({
       </div>
 
       {showAllOptions && (
-        <div className="space-y-4 border-t border-zinc-800/70 pt-4">
+        <div className="space-y-4 border-t border-[var(--om-border)] pt-4">
           {/* Device Switcher Tabs */}
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
             {(
@@ -274,8 +274,8 @@ export const BrowserBlockerPanel: React.FC<BrowserBlockerPanelProps> = ({
                   onClick={() => setActiveTab(tab.id)}
                   className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 min-h-[36px] text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                     isSelected
-                      ? 'bg-zinc-100 text-zinc-950'
-                      : 'border border-zinc-800 bg-[#070709] text-zinc-400 hover:text-white'
+                      ? 'bg-[var(--om-inverted-bg)] text-[var(--om-inverted-text)]'
+                      : 'border border-[var(--om-border)] bg-[var(--om-bg)] text-[var(--om-text-muted)] hover:text-[var(--om-text)]'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" />
@@ -283,7 +283,7 @@ export const BrowserBlockerPanel: React.FC<BrowserBlockerPanelProps> = ({
                   {tab.id === env.defaultTab && (
                     <span
                       className={`text-[10px] ${
-                        isSelected ? 'text-zinc-600' : 'text-[#FB7185]'
+                        isSelected ? 'text-[#525252]' : 'text-[var(--om-accent)]'
                       }`}
                     >
                       (Recommended)
@@ -298,46 +298,46 @@ export const BrowserBlockerPanel: React.FC<BrowserBlockerPanelProps> = ({
           {activeTab === 'desktop' && (
             <div className="space-y-3">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-                <div className="rounded-lg border border-zinc-800/80 bg-[#070709] p-4 flex flex-col justify-between gap-3">
+                <div className="rounded-lg border border-[var(--om-border)] bg-[var(--om-bg)] p-4 flex flex-col justify-between gap-3">
                   <div>
                     <span className="font-mono text-[11px] font-semibold text-[#FB7185]">
                       STEP 1
                     </span>
-                    <p className="mt-1 text-sm font-semibold text-white">Download &amp; Unzip</p>
-                    <p className="mt-1 text-zinc-400 leading-relaxed">
+                    <p className="mt-1 text-sm font-semibold text-[var(--om-text)]">Download &amp; Unzip</p>
+                    <p className="mt-1 text-[var(--om-text-muted)] leading-relaxed">
                       Download the blocker package and double-click (Mac) or right-click → Extract All (Windows).
                     </p>
                   </div>
                   <a
                     href="/api/blocker-extension.zip"
                     download="OpenMovies-Popup-Blocker.zip"
-                    className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#E11D48] px-3.5 py-2.5 min-h-[40px] text-xs font-semibold text-white hover:bg-[#BE123C] transition-colors whitespace-nowrap"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[var(--om-accent)] px-3.5 py-2.5 min-h-[40px] text-xs font-semibold text-white hover:bg-[var(--om-accent-hover)] transition-colors whitespace-nowrap"
                   >
                     <Download className="w-3.5 h-3.5" />
                     Download Extension (.zip)
                   </a>
                 </div>
 
-                <div className="rounded-lg border border-zinc-800/80 bg-[#070709] p-4 flex flex-col justify-between gap-3">
+                <div className="rounded-lg border border-[var(--om-border)] bg-[var(--om-bg)] p-4 flex flex-col justify-between gap-3">
                   <div>
                     <span className="font-mono text-[11px] font-semibold text-[#FB7185]">
                       STEP 2
                     </span>
-                    <p className="mt-1 text-sm font-semibold text-white">
+                    <p className="mt-1 text-sm font-semibold text-[var(--om-text)]">
                       Open Extensions Page
                     </p>
-                    <p className="mt-1 text-zinc-400 leading-relaxed">
+                    <p className="mt-1 text-[var(--om-text-muted)] leading-relaxed">
                       Browsers block direct links to internal pages—tap copy, open a new tab, paste, and press Enter.
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => copyValue('ext-url', env.extensionsUrl)}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-[#111114] px-3.5 py-2.5 min-h-[40px] text-xs font-medium text-zinc-100 hover:border-zinc-500 hover:text-white transition-colors whitespace-nowrap"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--om-border-strong)] bg-[var(--om-surface)] px-3.5 py-2.5 min-h-[40px] text-xs font-medium text-[var(--om-text)] hover:border-[var(--om-text)] hover:text-[var(--om-text)] transition-colors whitespace-nowrap"
                   >
                     {copiedKey === 'ext-url' ? (
                       <>
-                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        <Check className="w-3.5 h-3.5 text-[var(--om-text)]" />
                         Copied {env.extensionsUrl} — Paste in New Tab
                       </>
                     ) : (
@@ -349,39 +349,39 @@ export const BrowserBlockerPanel: React.FC<BrowserBlockerPanelProps> = ({
                   </button>
                 </div>
 
-                <div className="rounded-lg border border-zinc-800/80 bg-[#070709] p-4 flex flex-col justify-between gap-3">
+                <div className="rounded-lg border border-[var(--om-border)] bg-[var(--om-bg)] p-4 flex flex-col justify-between gap-3">
                   <div>
                     <span className="font-mono text-[11px] font-semibold text-[#FB7185]">
                       STEP 3
                     </span>
-                    <p className="mt-1 text-sm font-semibold text-white">
+                    <p className="mt-1 text-sm font-semibold text-[var(--om-text)]">
                       Drag &amp; Drop the Folder
                     </p>
-                    <p className="mt-1 text-zinc-400 leading-relaxed">
-                      Turn ON <strong className="text-zinc-200">Developer mode</strong> (top-right), then drag your unzipped folder anywhere onto that page and reload Open Movies.
+                    <p className="mt-1 text-[var(--om-text-muted)] leading-relaxed">
+                      Turn ON <strong className="text-[var(--om-text-secondary)]">Developer mode</strong> (top-right), then drag your unzipped folder anywhere onto that page and reload Open Movies.
                     </p>
                   </div>
-                  <div className="rounded-md border border-zinc-800 bg-[#111114] px-3 py-2 text-[11px] text-zinc-400">
-                    Or use <strong className="text-zinc-200">Load unpacked</strong> and pick the unzipped folder.
+                  <div className="rounded-md border border-[var(--om-border)] bg-[var(--om-surface)] px-3 py-2 text-[11px] text-[var(--om-text-muted)]">
+                    Or use <strong className="text-[var(--om-text-secondary)]">Load unpacked</strong> and pick the unzipped folder.
                   </div>
                 </div>
               </div>
 
               {/* Zero-download alternative */}
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-800/70 bg-[#070709] px-4 py-2.5 text-xs">
-                <span className="text-zinc-400">
-                  <strong className="text-zinc-200">Don&apos;t want an extension?</strong> Turn on AdGuard Secure DNS in{' '}
-                  <span className="font-mono text-zinc-300">{env.securityUrl}</span>:
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--om-border)] bg-[var(--om-bg)] px-4 py-2.5 text-xs">
+                <span className="text-[var(--om-text-muted)]">
+                  <strong className="text-[var(--om-text-secondary)]">Don&apos;t want an extension?</strong> Turn on AdGuard Secure DNS in{' '}
+                  <span className="font-mono text-[var(--om-text-secondary)]">{env.securityUrl}</span>:
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={() => copyValue('sec-url', env.securityUrl)}
-                    className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-[#111114] px-2.5 py-1.5 text-[11px] font-medium text-zinc-200 hover:border-zinc-500 transition-colors whitespace-nowrap"
+                    className="inline-flex items-center gap-1 rounded-md border border-[var(--om-border-strong)] bg-[var(--om-surface)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--om-text-secondary)] hover:border-[var(--om-text)] transition-colors whitespace-nowrap"
                   >
                     {copiedKey === 'sec-url' ? (
                       <>
-                        <Check className="w-3 h-3 text-emerald-400" />
+                        <Check className="w-3 h-3 text-[var(--om-text)]" />
                         Copied Settings URL
                       </>
                     ) : (
@@ -394,11 +394,11 @@ export const BrowserBlockerPanel: React.FC<BrowserBlockerPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => copyValue('doh', ADGUARD_DOH_URL)}
-                    className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-[#111114] px-2.5 py-1.5 text-[11px] font-medium text-zinc-200 hover:border-zinc-500 transition-colors whitespace-nowrap"
+                    className="inline-flex items-center gap-1 rounded-md border border-[var(--om-border-strong)] bg-[var(--om-surface)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--om-text-secondary)] hover:border-[var(--om-text)] transition-colors whitespace-nowrap"
                   >
                     {copiedKey === 'doh' ? (
                       <>
-                        <Check className="w-3 h-3 text-emerald-400" />
+                        <Check className="w-3 h-3 text-[var(--om-text)]" />
                         Copied DNS URL
                       </>
                     ) : (
@@ -416,53 +416,53 @@ export const BrowserBlockerPanel: React.FC<BrowserBlockerPanelProps> = ({
           {/* Tab 2: iPhone / iPad / Mac */}
           {activeTab === 'ios' && (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-              <div className="rounded-lg border border-zinc-800/80 bg-[#070709] p-4 flex flex-col justify-between gap-3">
+              <div className="rounded-lg border border-[var(--om-border)] bg-[var(--om-bg)] p-4 flex flex-col justify-between gap-3">
                 <div>
                   <span className="font-mono text-[11px] font-semibold text-[#FB7185]">
                     STEP 1
                   </span>
-                  <p className="mt-1 text-sm font-semibold text-white">Download Apple Profile</p>
-                  <p className="mt-1 text-zinc-400 leading-relaxed">
-                    Tap below and choose <strong className="text-zinc-200">Allow</strong> when Safari asks to download the configuration profile.
+                  <p className="mt-1 text-sm font-semibold text-[var(--om-text)]">Download Apple Profile</p>
+                  <p className="mt-1 text-[var(--om-text-muted)] leading-relaxed">
+                    Tap below and choose <strong className="text-[var(--om-text-secondary)]">Allow</strong> when Safari asks to download the configuration profile.
                   </p>
                 </div>
                 <a
                   href="/api/dns-profile.mobileconfig"
                   download="OpenMovies-AdGuard-DNS.mobileconfig"
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#E11D48] px-3.5 py-2.5 min-h-[40px] text-xs font-semibold text-white hover:bg-[#BE123C] transition-colors whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[var(--om-accent)] px-3.5 py-2.5 min-h-[40px] text-xs font-semibold text-white hover:bg-[var(--om-accent-hover)] transition-colors whitespace-nowrap"
                 >
                   <Download className="w-3.5 h-3.5" />
                   1-Tap Download Blocker Profile
                 </a>
               </div>
 
-              <div className="rounded-lg border border-zinc-800/80 bg-[#070709] p-4 flex flex-col justify-between gap-2">
+              <div className="rounded-lg border border-[var(--om-border)] bg-[var(--om-bg)] p-4 flex flex-col justify-between gap-2">
                 <div>
                   <span className="font-mono text-[11px] font-semibold text-[#FB7185]">
                     STEP 2
                   </span>
-                  <p className="mt-1 text-sm font-semibold text-white">Open Device Settings</p>
-                  <p className="mt-1 text-zinc-400 leading-relaxed">
-                    Open the <strong className="text-zinc-200">Settings</strong> app → tap{' '}
-                    <strong className="text-zinc-200">Profile Downloaded</strong> at the top (or General → VPN &amp; Device Management).
+                  <p className="mt-1 text-sm font-semibold text-[var(--om-text)]">Open Device Settings</p>
+                  <p className="mt-1 text-[var(--om-text-muted)] leading-relaxed">
+                    Open the <strong className="text-[var(--om-text-secondary)]">Settings</strong> app → tap{' '}
+                    <strong className="text-[var(--om-text-secondary)]">Profile Downloaded</strong> at the top (or General → VPN &amp; Device Management).
                   </p>
                 </div>
               </div>
 
-              <div className="rounded-lg border border-zinc-800/80 bg-[#070709] p-4 flex flex-col justify-between gap-3">
+              <div className="rounded-lg border border-[var(--om-border)] bg-[var(--om-bg)] p-4 flex flex-col justify-between gap-3">
                 <div>
                   <span className="font-mono text-[11px] font-semibold text-[#FB7185]">
                     STEP 3
                   </span>
-                  <p className="mt-1 text-sm font-semibold text-white">Tap Install</p>
-                  <p className="mt-1 text-zinc-400 leading-relaxed">
+                  <p className="mt-1 text-sm font-semibold text-[var(--om-text)]">Tap Install</p>
+                  <p className="mt-1 text-[var(--om-text-muted)] leading-relaxed">
                     Blocks ad &amp; popup networks system-wide across Safari &amp; Chrome with zero extensions. You can remove it anytime in Settings.
                   </p>
                 </div>
                 <a
                   href="/api/blocker.user.js"
                   download="openmovies-blocker.user.js"
-                  className="inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-300 hover:text-white transition-colors"
+                  className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--om-text-secondary)] hover:text-[var(--om-text)] transition-colors"
                 >
                   <FileCode2 className="w-3.5 h-3.5" />
                   Optional: Download Safari Userscript (.user.js)
@@ -475,20 +475,20 @@ export const BrowserBlockerPanel: React.FC<BrowserBlockerPanelProps> = ({
           {activeTab === 'android' && (
             <div className="space-y-3">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-                <div className="rounded-lg border border-zinc-800/80 bg-[#070709] p-4 flex flex-col justify-between gap-3">
+                <div className="rounded-lg border border-[var(--om-border)] bg-[var(--om-bg)] p-4 flex flex-col justify-between gap-3">
                   <div>
                     <span className="font-mono text-[11px] font-semibold text-[#FB7185]">
                       STEP 1
                     </span>
-                    <p className="mt-1 text-sm font-semibold text-white">Copy Private DNS Host</p>
-                    <p className="mt-1 text-zinc-400 leading-relaxed">
+                    <p className="mt-1 text-sm font-semibold text-[var(--om-text)]">Copy Private DNS Host</p>
+                    <p className="mt-1 text-[var(--om-text-muted)] leading-relaxed">
                       Fastest setup—Android blocks popup ad networks natively via Private DNS.
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => copyValue('dot', ADGUARD_DOT_HOST)}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#E11D48] px-3.5 py-2.5 min-h-[40px] text-xs font-semibold text-white hover:bg-[#BE123C] transition-colors whitespace-nowrap"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[var(--om-accent)] px-3.5 py-2.5 min-h-[40px] text-xs font-semibold text-white hover:bg-[var(--om-accent-hover)] transition-colors whitespace-nowrap"
                   >
                     {copiedKey === 'dot' ? (
                       <>
@@ -504,35 +504,35 @@ export const BrowserBlockerPanel: React.FC<BrowserBlockerPanelProps> = ({
                   </button>
                 </div>
 
-                <div className="rounded-lg border border-zinc-800/80 bg-[#070709] p-4 flex flex-col justify-between gap-2">
+                <div className="rounded-lg border border-[var(--om-border)] bg-[var(--om-bg)] p-4 flex flex-col justify-between gap-2">
                   <div>
                     <span className="font-mono text-[11px] font-semibold text-[#FB7185]">
                       STEP 2
                     </span>
-                    <p className="mt-1 text-sm font-semibold text-white">Open Android Settings</p>
-                    <p className="mt-1 text-zinc-400 leading-relaxed">
-                      Go to <strong className="text-zinc-200">Settings</strong> →{' '}
-                      <strong className="text-zinc-200">Network &amp; Internet</strong> (or Connections → More connection settings) →{' '}
-                      <strong className="text-zinc-200">Private DNS</strong>.
+                    <p className="mt-1 text-sm font-semibold text-[var(--om-text)]">Open Android Settings</p>
+                    <p className="mt-1 text-[var(--om-text-muted)] leading-relaxed">
+                      Go to <strong className="text-[var(--om-text-secondary)]">Settings</strong> →{' '}
+                      <strong className="text-[var(--om-text-secondary)]">Network &amp; Internet</strong> (or Connections → More connection settings) →{' '}
+                      <strong className="text-[var(--om-text-secondary)]">Private DNS</strong>.
                     </p>
                   </div>
                 </div>
 
-                <div className="rounded-lg border border-zinc-800/80 bg-[#070709] p-4 flex flex-col justify-between gap-3">
+                <div className="rounded-lg border border-[var(--om-border)] bg-[var(--om-bg)] p-4 flex flex-col justify-between gap-3">
                   <div>
                     <span className="font-mono text-[11px] font-semibold text-[#FB7185]">
                       STEP 3
                     </span>
-                    <p className="mt-1 text-sm font-semibold text-white">Paste &amp; Save</p>
-                    <p className="mt-1 text-zinc-400 leading-relaxed">
-                      Pick <strong className="text-zinc-200">Private DNS provider hostname</strong>, paste{' '}
-                      <span className="font-mono text-zinc-200">{ADGUARD_DOT_HOST}</span>, and tap Save.
+                    <p className="mt-1 text-sm font-semibold text-[var(--om-text)]">Paste &amp; Save</p>
+                    <p className="mt-1 text-[var(--om-text-muted)] leading-relaxed">
+                      Pick <strong className="text-[var(--om-text-secondary)]">Private DNS provider hostname</strong>, paste{' '}
+                      <span className="font-mono text-[var(--om-text-secondary)]">{ADGUARD_DOT_HOST}</span>, and tap Save.
                     </p>
                   </div>
                   <a
                     href="/api/blocker.user.js"
                     download="openmovies-blocker.user.js"
-                    className="inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-300 hover:text-white transition-colors"
+                    className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--om-text-secondary)] hover:text-[var(--om-text)] transition-colors"
                   >
                     <FileCode2 className="w-3.5 h-3.5" />
                     Using Firefox / Kiwi? Get Userscript (.user.js)
@@ -545,62 +545,62 @@ export const BrowserBlockerPanel: React.FC<BrowserBlockerPanelProps> = ({
           {/* Tab 4: Tampermonkey / Violentmonkey / Firefox */}
           {activeTab === 'userscript' && (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-              <div className="rounded-lg border border-zinc-800/80 bg-[#070709] p-4 flex flex-col justify-between gap-3">
+              <div className="rounded-lg border border-[var(--om-border)] bg-[var(--om-bg)] p-4 flex flex-col justify-between gap-3">
                 <div>
                   <span className="font-mono text-[11px] font-semibold text-[#FB7185]">
                     STEP 1
                   </span>
-                  <p className="mt-1 text-sm font-semibold text-white">
+                  <p className="mt-1 text-sm font-semibold text-[var(--om-text)]">
                     Get a Script Manager
                   </p>
-                  <p className="mt-1 text-zinc-400 leading-relaxed">
-                    Install the free <strong className="text-zinc-200">Violentmonkey</strong> or{' '}
-                    <strong className="text-zinc-200">Tampermonkey</strong> add-on (no Developer mode needed).
+                  <p className="mt-1 text-[var(--om-text-muted)] leading-relaxed">
+                    Install the free <strong className="text-[var(--om-text-secondary)]">Violentmonkey</strong> or{' '}
+                    <strong className="text-[var(--om-text-secondary)]">Tampermonkey</strong> add-on (no Developer mode needed).
                   </p>
                 </div>
                 <a
                   href="https://violentmonkey.github.io/get-it/"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-[#111114] px-3.5 py-2.5 min-h-[40px] text-xs font-medium text-zinc-100 hover:border-zinc-500 hover:text-white transition-colors whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--om-border-strong)] bg-[var(--om-surface)] px-3.5 py-2.5 min-h-[40px] text-xs font-medium text-[var(--om-text)] hover:border-[var(--om-text)] hover:text-[var(--om-text)] transition-colors whitespace-nowrap"
                 >
                   Get Violentmonkey (1-Click Store)
                 </a>
               </div>
 
-              <div className="rounded-lg border border-zinc-800/80 bg-[#070709] p-4 flex flex-col justify-between gap-3">
+              <div className="rounded-lg border border-[var(--om-border)] bg-[var(--om-bg)] p-4 flex flex-col justify-between gap-3">
                 <div>
                   <span className="font-mono text-[11px] font-semibold text-[#FB7185]">
                     STEP 2
                   </span>
-                  <p className="mt-1 text-sm font-semibold text-white">1-Click Script Install</p>
-                  <p className="mt-1 text-zinc-400 leading-relaxed">
-                    Once installed, click below—your script manager opens a tab with an <strong className="text-zinc-200">Install</strong> button automatically.
+                  <p className="mt-1 text-sm font-semibold text-[var(--om-text)]">1-Click Script Install</p>
+                  <p className="mt-1 text-[var(--om-text-muted)] leading-relaxed">
+                    Once installed, click below—your script manager opens a tab with an <strong className="text-[var(--om-text-secondary)]">Install</strong> button automatically.
                   </p>
                 </div>
                 <a
                   href="/api/blocker.user.js"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#E11D48] px-3.5 py-2.5 min-h-[40px] text-xs font-semibold text-white hover:bg-[#BE123C] transition-colors whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[var(--om-accent)] px-3.5 py-2.5 min-h-[40px] text-xs font-semibold text-white hover:bg-[var(--om-accent-hover)] transition-colors whitespace-nowrap"
                 >
                   <FileCode2 className="w-3.5 h-3.5" />
                   Install Open Movies Userscript
                 </a>
               </div>
 
-              <div className="rounded-lg border border-zinc-800/80 bg-[#070709] p-4 flex flex-col justify-between gap-2">
+              <div className="rounded-lg border border-[var(--om-border)] bg-[var(--om-bg)] p-4 flex flex-col justify-between gap-2">
                 <div>
                   <span className="font-mono text-[11px] font-semibold text-[#FB7185]">
                     STEP 3
                   </span>
-                  <p className="mt-1 text-sm font-semibold text-white">Watch Ad-Free</p>
-                  <p className="mt-1 text-zinc-400 leading-relaxed">
+                  <p className="mt-1 text-sm font-semibold text-[var(--om-text)]">Watch Ad-Free</p>
+                  <p className="mt-1 text-[var(--om-text-muted)] leading-relaxed">
                     Refresh any movie, TV show, or anime page—popups are blocked inside all 7 servers with zero sandbox warnings.
                   </p>
                 </div>
                 {blockedPopupsCount > 0 && (
-                  <p className="text-[11px] text-zinc-500">
+                  <p className="text-[11px] text-[var(--om-text-dim)]">
                     Parent popup attempts blocked: {blockedPopupsCount}
                   </p>
                 )}
@@ -609,19 +609,19 @@ export const BrowserBlockerPanel: React.FC<BrowserBlockerPanelProps> = ({
           )}
 
           {/* Always-visible Android APK Download Strip */}
-          <div className="rounded-lg border border-zinc-800/70 bg-[#070709] px-4 py-3 text-xs space-y-2.5">
+          <div className="rounded-lg border border-[var(--om-border)] bg-[var(--om-bg)] px-4 py-3 text-xs space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0 max-w-2xl">
-                <p className="font-semibold text-white flex flex-wrap items-center gap-2">
-                  <Smartphone className="w-3.5 h-3.5 text-[#E11D48] shrink-0" />
+                <p className="font-semibold text-[var(--om-text)] flex flex-wrap items-center gap-2">
+                  <Smartphone className="w-3.5 h-3.5 text-[var(--om-accent)] shrink-0" />
                   Android App (.apk) — Built-In Ad &amp; Popup Blocker
                   {apkStatus.version && (
-                    <span className="font-mono text-[11px] font-normal text-zinc-400">
+                    <span className="font-mono text-[11px] font-normal text-[var(--om-text-muted)]">
                       {apkStatus.version}
                     </span>
                   )}
                 </p>
-                <p className="mt-0.5 text-zinc-400 leading-relaxed">
+                <p className="mt-0.5 text-[var(--om-text-muted)] leading-relaxed">
                   {apkStatus.available
                     ? 'Always pulls the latest release from GitHub. Standalone native Kotlin app with on-device catalog, caching, downloads, and ad/popup blocking across all 7 servers.'
                     : 'No published APK release was found yet on GitHub Releases. Run Build Android APK on GitHub to publish it automatically, or download the Kotlin project.'}
@@ -632,7 +632,7 @@ export const BrowserBlockerPanel: React.FC<BrowserBlockerPanelProps> = ({
                   <a
                     href={apkStatus.downloadUrl}
                     download="OpenMovies.apk"
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#E11D48] px-3.5 py-2 min-h-[38px] text-xs font-semibold text-white hover:bg-[#BE123C] transition-colors whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--om-accent)] px-3.5 py-2 min-h-[38px] text-xs font-semibold text-white hover:bg-[var(--om-accent-hover)] transition-colors whitespace-nowrap"
                   >
                     <Download className="w-3.5 h-3.5" />
                     Download OpenMovies.apk
@@ -641,7 +641,7 @@ export const BrowserBlockerPanel: React.FC<BrowserBlockerPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowApkGuide((v) => !v)}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#E11D48] px-3.5 py-2 min-h-[38px] text-xs font-semibold text-white hover:bg-[#BE123C] transition-colors whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--om-accent)] px-3.5 py-2 min-h-[38px] text-xs font-semibold text-white hover:bg-[var(--om-accent-hover)] transition-colors whitespace-nowrap"
                   >
                     <Download className="w-3.5 h-3.5" />
                     {showApkGuide ? 'Hide APK Steps' : 'Get OpenMovies.apk'}
@@ -651,7 +651,7 @@ export const BrowserBlockerPanel: React.FC<BrowserBlockerPanelProps> = ({
                   href={apkStatus.releaseUrl || GITHUB_RELEASES_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-[#111114] px-3.5 py-2 min-h-[38px] text-xs font-medium text-zinc-100 hover:border-zinc-500 hover:text-white transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--om-border-strong)] bg-[var(--om-surface)] px-3.5 py-2 min-h-[38px] text-xs font-medium text-[var(--om-text)] hover:border-[var(--om-text)] hover:text-[var(--om-text)] transition-colors whitespace-nowrap"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                   All Releases
@@ -659,7 +659,7 @@ export const BrowserBlockerPanel: React.FC<BrowserBlockerPanelProps> = ({
                 <a
                   href="/api/android-kotlin.zip"
                   download="OpenMovies-Android-Kotlin.zip"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-[#111114] px-3.5 py-2 min-h-[38px] text-xs font-medium text-zinc-100 hover:border-zinc-500 hover:text-white transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--om-border-strong)] bg-[var(--om-surface)] px-3.5 py-2 min-h-[38px] text-xs font-medium text-[var(--om-text)] hover:border-[var(--om-text)] hover:text-[var(--om-text)] transition-colors whitespace-nowrap"
                 >
                   <Download className="w-3.5 h-3.5" />
                   Kotlin Project (.zip)
@@ -668,24 +668,24 @@ export const BrowserBlockerPanel: React.FC<BrowserBlockerPanelProps> = ({
             </div>
 
             {showApkGuide && !apkStatus.available && (
-              <div className="border-t border-zinc-800/70 pt-2.5 text-[11px] text-zinc-400 space-y-1 leading-relaxed">
+              <div className="border-t border-[var(--om-border)] pt-2.5 text-[11px] text-[var(--om-text-muted)] space-y-1 leading-relaxed">
                 <p>
-                  <strong className="text-zinc-200">1. Publish the latest release:</strong>{' '}
-                  Sync your repo to GitHub and run <strong className="text-zinc-200">Actions → Build Android APK → Run workflow</strong>. Once published, this button automatically downloads the newest APK from{' '}
+                  <strong className="text-[var(--om-text-secondary)]">1. Publish the latest release:</strong>{' '}
+                  Sync your repo to GitHub and run <strong className="text-[var(--om-text-secondary)]">Actions → Build Android APK → Run workflow</strong>. Once published, this button automatically downloads the newest APK from{' '}
                   <a
                     href={GITHUB_RELEASES_URL}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-zinc-200 underline hover:text-white"
+                    className="text-[var(--om-text-secondary)] underline hover:text-[var(--om-text)]"
                   >
                     GitHub Releases
                   </a>
                   .
                 </p>
                 <p>
-                  <strong className="text-zinc-200">2. Or compile locally:</strong> Click{' '}
-                  <strong className="text-zinc-200">Kotlin Project (.zip)</strong> above, extract it, open in Android Studio, and use{' '}
-                  <strong className="text-zinc-200">Build → Build APK(s)</strong>.
+                  <strong className="text-[var(--om-text-secondary)]">2. Or compile locally:</strong> Click{' '}
+                  <strong className="text-[var(--om-text-secondary)]">Kotlin Project (.zip)</strong> above, extract it, open in Android Studio, and use{' '}
+                  <strong className="text-[var(--om-text-secondary)]">Build → Build APK(s)</strong>.
                 </p>
               </div>
             )}

@@ -533,7 +533,7 @@ function buildExtensionPopupHtml(): string {
   <body>
     <span class="badge">Active on all servers</span>
     <h1>Open Movies Blocker</h1>
-    <p>Blocking popups, popunders, and ad trackers across Vidrift, MultiEmbed, ApiPlayer, 2Embed, VidSrc, and 111Movies without iframe sandboxing.</p>
+    <p>Blocking popups, popunders, and ad trackers across Vidrift, ApiPlayer, 2Embed, VidSrc, 111Movies, and MultiEmbed without iframe sandboxing.</p>
   </body>
 </html>
 `;

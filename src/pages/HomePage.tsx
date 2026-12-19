@@ -149,7 +149,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   return (
     <div className="pb-12 sm:pb-20">
       {/* Dominant Cinematic Hero Spotlight */}
-      <section aria-label="Featured film" className="relative w-full overflow-hidden border-b border-zinc-800/80">
+      <section aria-label="Featured film" className="relative w-full overflow-hidden border-b border-[var(--om-border)]">
         <div className="relative min-h-[400px] sm:min-h-[500px] lg:min-h-[580px] w-full flex items-end">
           <img
             src={activeHero.backdropUrl || activeHero.posterUrl || HERO_MOVIE.backdropUrl}
@@ -167,16 +167,16 @@ export const HomePage: React.FC<HomePageProps> = ({
           {/* Measured Contrast Scrims */}
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-t from-[#070709] via-[#070709]/65 to-[#070709]/25"
+            className="absolute inset-0 bg-gradient-to-t from-[#000000] via-[#000000]/65 to-[#000000]/25"
           />
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-r from-[#070709]/95 via-[#070709]/70 to-transparent"
+            className="absolute inset-0 bg-gradient-to-r from-[#000000]/95 via-[#000000]/70 to-transparent"
           />
 
           <div className="relative z-10 mx-auto w-full max-w-[1440px] px-4 sm:px-8 py-8 sm:py-12 lg:py-16">
             <div className="max-w-2xl space-y-3 sm:space-y-4">
-              <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-zinc-300 tabular-nums">
+              <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-neutral-300 tabular-nums">
                 <span>{trendingLead ? 'Trending #1 Worldwide' : 'Featured Selection'}</span>
                 {activeHero.year && (
                   <>
@@ -203,21 +203,21 @@ export const HomePage: React.FC<HomePageProps> = ({
                   </>
                 )}
                 <span aria-hidden="true">·</span>
-                <span className="font-mono text-xs text-zinc-300">{activeHero.imdbId}</span>
+                <span className="font-mono text-xs text-neutral-300">{activeHero.imdbId}</span>
               </div>
 
-              <h1 className="font-display text-3xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-white text-balance">
+              <h1 className="font-dot text-3xl sm:text-5xl lg:text-6xl font-bold tracking-wide text-white text-balance">
                 {activeHero.title}
               </h1>
 
               {activeHero.synopsis && (
-                <p className="text-sm sm:text-base leading-relaxed text-zinc-300 max-w-xl line-clamp-3">
+                <p className="text-sm sm:text-base leading-relaxed text-neutral-300 max-w-xl line-clamp-3">
                   {activeHero.synopsis}
                 </p>
               )}
 
               {activeHero.director && (
-                <p className="text-xs sm:text-sm text-zinc-400">
+                <p className="text-xs sm:text-sm text-[#999999]">
                   Directed by {activeHero.director}
                 </p>
               )}
@@ -226,7 +226,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <button
                   type="button"
                   onClick={() => onPlayMovie(activeHero)}
-                  className="inline-flex items-center gap-2 rounded-lg bg-[#E11D48] px-5 sm:px-6 py-3 min-h-[44px] text-sm font-semibold text-white hover:bg-[#BE123C] transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48] focus-visible:ring-offset-2 focus-visible:ring-offset-[#070709]"
+                  className="inline-flex items-center gap-2 rounded-lg bg-[var(--om-accent)] px-5 sm:px-6 py-3 min-h-[44px] text-sm font-semibold text-white hover:bg-[var(--om-accent-hover)] transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--om-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[#000000]"
                 >
                   <Play className="w-4 h-4 fill-current" />
                   Watch Now
@@ -235,9 +235,9 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <button
                   type="button"
                   onClick={() => onToggleSave(activeHero)}
-                  className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-[#111114]/85 px-4 sm:px-5 py-3 min-h-[44px] text-sm font-medium text-zinc-100 hover:border-zinc-500 hover:bg-[#18181b] transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E11D48]"
+                  className="inline-flex items-center gap-2 rounded-lg border border-white/30 bg-black/70 px-4 sm:px-5 py-3 min-h-[44px] text-sm font-medium text-white hover:border-white hover:bg-black/90 transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--om-accent)]"
                 >
-                  <Bookmark className={`w-4 h-4 ${heroSaved ? 'fill-current text-[#E11D48]' : ''}`} />
+                  <Bookmark className={`w-4 h-4 ${heroSaved ? 'fill-current text-[var(--om-accent)]' : ''}`} />
                   {heroSaved ? 'Saved to Watchlist' : 'Add to Watchlist'}
                 </button>
               </div>
@@ -253,9 +253,9 @@ export const HomePage: React.FC<HomePageProps> = ({
             onDismiss={() => handleToggleHomeBlocker(true)}
           />
         ) : (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800/70 bg-[#111114]/70 px-4 py-2.5 text-xs text-zinc-400">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--om-border)] bg-[var(--om-surface)]/70 px-4 py-2.5 text-xs text-[var(--om-text-muted)]">
             <span className="inline-flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-[#E11D48] shrink-0" />
+              <ShieldCheck className="w-4 h-4 text-[var(--om-accent)] shrink-0" />
               Stop popup ads on all servers without sandboxing
             </span>
             <div className="flex items-center gap-3 shrink-0">
@@ -263,7 +263,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <a
                   href={apkStatus.downloadUrl}
                   download="OpenMovies.apk"
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#E11D48] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#BE123C] transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--om-accent)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[var(--om-accent-hover)] transition-colors whitespace-nowrap"
                 >
                   <Download className="w-3.5 h-3.5" />
                   Download Android APK
@@ -272,7 +272,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               <button
                 type="button"
                 onClick={() => handleToggleHomeBlocker(false)}
-                className="font-medium text-zinc-200 hover:text-white transition-colors whitespace-nowrap shrink-0"
+                className="font-medium text-[var(--om-text-secondary)] hover:text-[var(--om-text)] transition-colors whitespace-nowrap shrink-0"
               >
                 {apkStatus.available ? 'Blocker Setup' : 'Get Blocker & Android APK'}
               </button>
@@ -281,9 +281,9 @@ export const HomePage: React.FC<HomePageProps> = ({
         )}
 
         {/* Language & Region Quick Bar */}
-        <section aria-label="Filter by language or region" className="rounded-xl border border-zinc-800/80 bg-[#111114] p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 sm:gap-4">
-          <div className="flex items-center gap-2.5 text-sm font-medium text-zinc-200 shrink-0">
-            <Globe className="w-4 h-4 text-[#E11D48]" />
+        <section aria-label="Filter by language or region" className="rounded-lg border border-[var(--om-border)] dot-surface p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 sm:gap-4">
+          <div className="flex items-center gap-2.5 text-sm font-medium text-[var(--om-text-secondary)] shrink-0">
+            <Globe className="w-4 h-4 text-[var(--om-accent)]" />
             <span>Browse by language or region</span>
           </div>
 
@@ -293,18 +293,18 @@ export const HomePage: React.FC<HomePageProps> = ({
                 key={lang}
                 type="button"
                 onClick={() => onExploreFilter({ language: lang })}
-                className="rounded-lg border border-zinc-800 bg-[#070709] px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 text-xs font-medium text-zinc-300 hover:border-zinc-600 hover:text-white transition-colors whitespace-nowrap shrink-0"
+                className="rounded-lg border border-[var(--om-border)] bg-[var(--om-bg)] px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 text-xs font-medium text-[var(--om-text-secondary)] hover:border-[var(--om-text)] hover:text-[var(--om-text)] transition-colors whitespace-nowrap shrink-0"
               >
                 {lang}
               </button>
             ))}
-            <span className="hidden sm:inline text-zinc-700" aria-hidden="true">|</span>
+            <span className="hidden sm:inline text-[var(--om-border-strong)]" aria-hidden="true">|</span>
             {QUICK_REGIONS.map((reg) => (
               <button
                 key={reg.id}
                 type="button"
                 onClick={() => onExploreFilter({ region: reg.id })}
-                className="rounded-lg border border-zinc-800 bg-[#070709] px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 text-xs font-medium text-zinc-300 hover:border-zinc-600 hover:text-white transition-colors whitespace-nowrap shrink-0"
+                className="rounded-lg border border-[var(--om-border)] bg-[var(--om-bg)] px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 text-xs font-medium text-[var(--om-text-secondary)] hover:border-[var(--om-text)] hover:text-[var(--om-text)] transition-colors whitespace-nowrap shrink-0"
               >
                 {reg.label}
               </button>
@@ -316,7 +316,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         {recentMovies.length > 0 && (
           <section aria-labelledby="recent-heading">
             <div className="flex items-baseline justify-between gap-4 mb-5">
-              <h2 id="recent-heading" className="font-display text-2xl font-semibold tracking-tight text-white">
+              <h2 id="recent-heading" className="font-dot text-xl sm:text-2xl font-bold tracking-wide text-[var(--om-text)]">
                 Continue Watching
               </h2>
             </div>
@@ -337,13 +337,13 @@ export const HomePage: React.FC<HomePageProps> = ({
         {/* Trending Now (Live from Web) */}
         <section aria-labelledby="trending-heading">
           <div className="flex items-baseline justify-between gap-4 mb-4 sm:mb-5">
-            <h2 id="trending-heading" className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-white">
+            <h2 id="trending-heading" className="font-dot text-xl sm:text-2xl font-bold tracking-wide text-[var(--om-text)]">
               Trending Movies
             </h2>
             <button
               type="button"
               onClick={() => onExploreFilter({ feed: 'trending', mediaType: 'movie' })}
-              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-zinc-400 hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[var(--om-text-muted)] hover:text-[var(--om-text)] transition-colors whitespace-nowrap shrink-0"
             >
               View all
               <ArrowRight className="w-4 h-4" />
@@ -353,9 +353,9 @@ export const HomePage: React.FC<HomePageProps> = ({
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3.5 sm:gap-5">
               {Array.from({ length: 5 }).map((_, i) => (
                 <div key={i} className="space-y-2.5 animate-pulse">
-                  <div className="aspect-[3/4] w-full rounded-xl bg-zinc-900 border border-zinc-800/60" />
-                  <div className="h-4 w-3/4 rounded bg-zinc-900" />
-                  <div className="h-3 w-1/2 rounded bg-zinc-900" />
+                  <div className="aspect-[3/4] w-full rounded-lg bg-[var(--om-surface-alt)] border border-[var(--om-border)]" />
+                  <div className="h-4 w-3/4 rounded bg-[var(--om-surface-alt)]" />
+                  <div className="h-3 w-1/2 rounded bg-[var(--om-surface-alt)]" />
                 </div>
               ))}
             </div>
@@ -377,13 +377,13 @@ export const HomePage: React.FC<HomePageProps> = ({
         {/* Trending TV Shows */}
         <section aria-labelledby="trending-tv-heading">
           <div className="flex items-baseline justify-between gap-4 mb-4 sm:mb-5">
-            <h2 id="trending-tv-heading" className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-white">
+            <h2 id="trending-tv-heading" className="font-dot text-xl sm:text-2xl font-bold tracking-wide text-[var(--om-text)]">
               Trending TV Shows
             </h2>
             <button
               type="button"
               onClick={() => onExploreFilter({ feed: 'trending', mediaType: 'tv' })}
-              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-zinc-400 hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[var(--om-text-muted)] hover:text-[var(--om-text)] transition-colors whitespace-nowrap shrink-0"
             >
               Browse TV
               <ArrowRight className="w-4 h-4" />
@@ -393,9 +393,9 @@ export const HomePage: React.FC<HomePageProps> = ({
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3.5 sm:gap-5">
               {Array.from({ length: 5 }).map((_, i) => (
                 <div key={i} className="space-y-2.5 animate-pulse">
-                  <div className="aspect-[3/4] w-full rounded-xl bg-zinc-900 border border-zinc-800/60" />
-                  <div className="h-4 w-3/4 rounded bg-zinc-900" />
-                  <div className="h-3 w-1/2 rounded bg-zinc-900" />
+                  <div className="aspect-[3/4] w-full rounded-lg bg-[var(--om-surface-alt)] border border-[var(--om-border)]" />
+                  <div className="h-4 w-3/4 rounded bg-[var(--om-surface-alt)]" />
+                  <div className="h-3 w-1/2 rounded bg-[var(--om-surface-alt)]" />
                 </div>
               ))}
             </div>
@@ -417,13 +417,13 @@ export const HomePage: React.FC<HomePageProps> = ({
         {/* Trending Anime */}
         <section aria-labelledby="trending-anime-heading">
           <div className="flex items-baseline justify-between gap-4 mb-4 sm:mb-5">
-            <h2 id="trending-anime-heading" className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-white">
+            <h2 id="trending-anime-heading" className="font-dot text-xl sm:text-2xl font-bold tracking-wide text-[var(--om-text)]">
               Trending Anime
             </h2>
             <button
               type="button"
               onClick={onOpenAnime}
-              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-zinc-400 hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[var(--om-text-muted)] hover:text-[var(--om-text)] transition-colors whitespace-nowrap shrink-0"
             >
               Browse anime
               <ArrowRight className="w-4 h-4" />
@@ -445,13 +445,13 @@ export const HomePage: React.FC<HomePageProps> = ({
         {/* New & Recent Releases */}
         <section aria-labelledby="new-releases-heading">
           <div className="flex items-baseline justify-between gap-4 mb-4 sm:mb-5">
-            <h2 id="new-releases-heading" className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-white">
+            <h2 id="new-releases-heading" className="font-dot text-xl sm:text-2xl font-bold tracking-wide text-[var(--om-text)]">
               Recent Releases
             </h2>
             <button
               type="button"
               onClick={() => onExploreFilter({ feed: 'new_releases' })}
-              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-zinc-400 hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[var(--om-text-muted)] hover:text-[var(--om-text)] transition-colors whitespace-nowrap shrink-0"
             >
               Browse new
               <ArrowRight className="w-4 h-4" />
@@ -473,13 +473,13 @@ export const HomePage: React.FC<HomePageProps> = ({
         {/* Top Rated Worldwide */}
         <section aria-labelledby="top-rated-heading">
           <div className="flex items-baseline justify-between gap-4 mb-4 sm:mb-5">
-            <h2 id="top-rated-heading" className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-white">
+            <h2 id="top-rated-heading" className="font-dot text-xl sm:text-2xl font-bold tracking-wide text-[var(--om-text)]">
               Top Rated Worldwide
             </h2>
             <button
               type="button"
               onClick={() => onExploreFilter({ feed: 'top_rated' })}
-              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-zinc-400 hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[var(--om-text-muted)] hover:text-[var(--om-text)] transition-colors whitespace-nowrap shrink-0"
             >
               Explore top
               <ArrowRight className="w-4 h-4" />

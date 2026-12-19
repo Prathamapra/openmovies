@@ -1,22 +1,144 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-display: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--om-font-display);
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-mono: var(--om-font-mono);
+}
+
+/* Nothing · Dark (Default) */
+:root,
+[data-theme="nothing"],
+[data-theme="nothing"][data-mode="dark"] {
+  --om-bg: #000000;
+  --om-surface: #0A0A0A;
+  --om-surface-alt: #121212;
+  --om-border: #242424;
+  --om-border-strong: #4A4A4A;
+  --om-text: #FFFFFF;
+  --om-text-secondary: #D4D4D4;
+  --om-text-muted: #999999;
+  --om-text-dim: #737373;
+  --om-accent: #D71921;
+  --om-accent-hover: #B9151C;
+  --om-inverted-bg: #FFFFFF;
+  --om-inverted-text: #000000;
+  --om-font-display: "Doto", "Space Mono", ui-monospace, monospace;
+  --om-font-mono: "Space Mono", ui-monospace, SFMono-Regular, monospace;
+  --om-font-variation: "ROND" 100;
+  --om-display-tracking: 0.025em;
+  --om-dot-grid: radial-gradient(rgba(255, 255, 255, 0.075) 1px, transparent 1px);
+  --om-dot-grid-size: 20px 20px;
+  --om-surface-dots: radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+  --om-surface-dots-size: 14px 14px;
+  --om-scroll-thumb: #2A2A2A;
+  --om-scroll-thumb-hover: #525252;
+  color-scheme: dark;
+}
+
+/* Nothing · Light */
+[data-theme="nothing"][data-mode="light"] {
+  --om-bg: #F4F4F4;
+  --om-surface: #FFFFFF;
+  --om-surface-alt: #EAEAEA;
+  --om-border: #D4D4D4;
+  --om-border-strong: #737373;
+  --om-text: #0A0A0A;
+  --om-text-secondary: #2E2E2E;
+  --om-text-muted: #595959;
+  --om-text-dim: #737373;
+  --om-accent: #D71921;
+  --om-accent-hover: #B01219;
+  --om-inverted-bg: #0A0A0A;
+  --om-inverted-text: #FFFFFF;
+  --om-font-display: "Doto", "Space Mono", ui-monospace, monospace;
+  --om-font-mono: "Space Mono", ui-monospace, SFMono-Regular, monospace;
+  --om-font-variation: "ROND" 100;
+  --om-display-tracking: 0.025em;
+  --om-dot-grid: radial-gradient(rgba(0, 0, 0, 0.085) 1px, transparent 1px);
+  --om-dot-grid-size: 20px 20px;
+  --om-surface-dots: radial-gradient(rgba(0, 0, 0, 0.05) 1px, transparent 1px);
+  --om-surface-dots-size: 14px 14px;
+  --om-scroll-thumb: #C4C4C4;
+  --om-scroll-thumb-hover: #8C8C8C;
+  color-scheme: light;
+}
+
+/* Classic · Dark */
+[data-theme="classic"],
+[data-theme="classic"][data-mode="dark"] {
+  --om-bg: #070709;
+  --om-surface: #111114;
+  --om-surface-alt: #18181B;
+  --om-border: #27272A;
+  --om-border-strong: #52525B;
+  --om-text: #F4F4F5;
+  --om-text-secondary: #D4D4D8;
+  --om-text-muted: #A1A1AA;
+  --om-text-dim: #71717A;
+  --om-accent: #E11D48;
+  --om-accent-hover: #BE123C;
+  --om-inverted-bg: #F4F4F5;
+  --om-inverted-text: #09090B;
+  --om-font-display: "Outfit", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --om-font-mono: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --om-font-variation: normal;
+  --om-display-tracking: -0.02em;
+  --om-dot-grid: none;
+  --om-dot-grid-size: auto;
+  --om-surface-dots: none;
+  --om-surface-dots-size: auto;
+  --om-scroll-thumb: #27272A;
+  --om-scroll-thumb-hover: #3F3F46;
+  color-scheme: dark;
+}
+
+/* Classic · Light */
+[data-theme="classic"][data-mode="light"] {
+  --om-bg: #F8F8FA;
+  --om-surface: #FFFFFF;
+  --om-surface-alt: #F1F1F4;
+  --om-border: #E4E4E7;
+  --om-border-strong: #A1A1AA;
+  --om-text: #09090B;
+  --om-text-secondary: #27272A;
+  --om-text-muted: #52525B;
+  --om-text-dim: #71717A;
+  --om-accent: #E11D48;
+  --om-accent-hover: #BE123C;
+  --om-inverted-bg: #09090B;
+  --om-inverted-text: #FFFFFF;
+  --om-font-display: "Outfit", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --om-font-mono: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --om-font-variation: normal;
+  --om-display-tracking: -0.02em;
+  --om-dot-grid: none;
+  --om-dot-grid-size: auto;
+  --om-surface-dots: none;
+  --om-surface-dots-size: auto;
+  --om-scroll-thumb: #D4D4D8;
+  --om-scroll-thumb-hover: #A1A1AA;
+  color-scheme: light;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: #070709;
-    color: #F4F4F5;
+    background-color: var(--om-bg);
+    color: var(--om-text);
     scroll-behavior: smooth;
     -webkit-tap-highlight-color: transparent;
   }
 
   body {
     overflow-x: hidden;
+    background-color: var(--om-bg);
+    color: var(--om-text);
+    background-image: var(--om-dot-grid);
+    background-size: var(--om-dot-grid-size);
+    background-attachment: fixed;
+    transition: background-color 180ms ease, color 180ms ease;
   }
 
   button,
@@ -26,9 +148,25 @@
     touch-action: manipulation;
   }
 
-  h1, h2, h3, h4, .font-display {
-    font-family: var(--font-display);
+  h1, h2, .font-dot {
+    font-family: var(--om-font-display);
+    font-variation-settings: var(--om-font-variation);
+    letter-spacing: var(--om-display-tracking);
   }
+
+  h3, h4, .font-display {
+    font-family: var(--font-sans);
+  }
+}
+
+.dot-surface {
+  background-color: var(--om-surface);
+  background-image: var(--om-surface-dots);
+  background-size: var(--om-surface-dots-size);
+}
+
+.nothing-hairline {
+  border-color: var(--om-border);
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -40,21 +178,21 @@
   scrollbar-width: none;
 }
 
-/* Subtle custom scrollbar for dark cinema canvas */
+/* Theme-aware scrollbar */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #070709;
+  background: var(--om-bg);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #27272A;
-  border-radius: 4px;
+  background: var(--om-scroll-thumb);
+  border-radius: 2px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #3F3F46;
+  background: var(--om-scroll-thumb-hover);
 }

@@ -9,6 +9,8 @@ import { DiscoverFeed, DiscoverMediaType, DiscoverPage } from './pages/DiscoverP
 import { AnimePage } from './pages/AnimePage';
 import { SearchPage } from './pages/SearchPage';
 import { WatchlistPage } from './pages/WatchlistPage';
+import { ModeToggle, ThemeToggle } from './components/ThemeToggle';
+import { useTheme } from './hooks/useTheme';
 
 const WATCHLIST_STORAGE_KEY = 'openmovies_watchlist_v1';
 const HISTORY_STORAGE_KEY = 'openmovies_history_v1';
@@ -25,6 +27,7 @@ function readStoredMovies(key: string): Movie[] {
 }
 
 export default function App() {
+  const { theme, mode, toggleTheme, toggleMode } = useTheme();
   const [activePage, setActivePage] = useState<AppPage>('home');
   const [previousPage, setPreviousPage] = useState<Exclude<AppPage, 'watch'>>('home');
   const [discoverGenre, setDiscoverGenre] = useState<string>('All');
@@ -122,11 +125,15 @@ export default function App() {
   }, []);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#070709] text-[#F4F4F5]">
+    <div className="min-h-screen flex flex-col bg-transparent text-[var(--om-text)]">
       <Navbar
         activePage={activePage}
         onNavigate={handleNavigate}
         onOpenDirectStream={() => setIsDirectStreamOpen(true)}
+        theme={theme}
+        mode={mode}
+        onToggleTheme={toggleTheme}
+        onToggleMode={toggleMode}
       />
 
       <main className="flex-1">
@@ -185,41 +192,43 @@ export default function App() {
         )}
       </main>
 
-      <footer className="border-t border-zinc-800/80 bg-[#070709] pb-16 md:pb-0">
-        <div className="mx-auto max-w-[1440px] px-4 sm:px-8 py-6 flex flex-wrap items-center justify-between gap-4 text-xs text-zinc-500">
-          <div className="inline-flex items-center gap-2 text-zinc-400">
+      <footer className="border-t border-dashed border-[var(--om-border)] bg-[var(--om-bg)] pb-16 md:pb-0">
+        <div className="mx-auto max-w-[1440px] px-4 sm:px-8 py-6 flex flex-wrap items-center justify-between gap-4 text-xs font-mono text-[var(--om-text-muted)]">
+          <div className="inline-flex items-center gap-2.5 text-[var(--om-text-secondary)]">
             <LogoMark className="w-5 h-5 shrink-0" />
             <span>Open Movies · Movies, TV Shows &amp; Anime</span>
           </div>
-          <div className="flex items-center gap-5">
+          <div className="flex flex-wrap items-center gap-5">
             <button
               type="button"
               onClick={() => handleNavigate('home')}
-              className="hover:text-zinc-300 transition-colors"
+              className="hover:text-[var(--om-text)] transition-colors"
             >
               Home
             </button>
             <button
               type="button"
               onClick={() => handleNavigate('discover')}
-              className="hover:text-zinc-300 transition-colors"
+              className="hover:text-[var(--om-text)] transition-colors"
             >
               Discover
             </button>
             <button
               type="button"
               onClick={() => handleNavigate('anime')}
-              className="hover:text-zinc-300 transition-colors"
+              className="hover:text-[var(--om-text)] transition-colors"
             >
               Anime
             </button>
             <button
               type="button"
               onClick={() => handleNavigate('search')}
-              className="hover:text-zinc-300 transition-colors"
+              className="hover:text-[var(--om-text)] transition-colors"
             >
               Search
             </button>
+            <ThemeToggle theme={theme} onToggle={toggleTheme} />
+            <ModeToggle mode={mode} onToggle={toggleMode} />
           </div>
         </div>
       </footer>

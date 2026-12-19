@@ -28,11 +28,96 @@ import java.util.Locale
 
 object UiHelpers {
 
-    const val COLOR_BG = "#070709"
-    const val COLOR_SURFACE = "#111114"
-    const val COLOR_BORDER = "#27272A"
-    const val COLOR_ACCENT = "#E11D48"
-    const val COLOR_TEXT_MUTED = "#A1A1AA"
+    private const val PREFS_NAME = "openmovies_prefs"
+    private const val KEY_THEME = "app_theme"
+    private const val KEY_MODE = "app_mode"
+
+    var IS_NOTHING_THEME: Boolean = true
+    var IS_DARK_MODE: Boolean = true
+    var COLOR_BG: String = "#000000"
+    var COLOR_SURFACE: String = "#0A0A0A"
+    var COLOR_BORDER: String = "#262626"
+    var COLOR_ACCENT: String = "#D71921"
+    var COLOR_TEXT: String = "#FFFFFF"
+    var COLOR_TEXT_SECONDARY: String = "#D0D0D0"
+    var COLOR_TEXT_MUTED: String = "#999999"
+
+    fun applySavedTheme(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val isNothing = prefs.getString(KEY_THEME, "nothing") != "classic"
+        val isDark = prefs.getString(KEY_MODE, "dark") != "light"
+        applyThemeValues(isNothing, isDark)
+    }
+
+    fun toggleTheme(context: Context): Boolean {
+        val next = !IS_NOTHING_THEME
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_THEME, if (next) "nothing" else "classic")
+            .apply()
+        applyThemeValues(next, IS_DARK_MODE)
+        return next
+    }
+
+    fun toggleMode(context: Context): Boolean {
+        val next = !IS_DARK_MODE
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_MODE, if (next) "dark" else "light")
+            .apply()
+        applyThemeValues(IS_NOTHING_THEME, next)
+        return next
+    }
+
+    private fun applyThemeValues(isNothing: Boolean, isDark: Boolean) {
+        IS_NOTHING_THEME = isNothing
+        IS_DARK_MODE = isDark
+        when {
+            isNothing && isDark -> {
+                COLOR_BG = "#000000"
+                COLOR_SURFACE = "#0A0A0A"
+                COLOR_BORDER = "#262626"
+                COLOR_ACCENT = "#D71921"
+                COLOR_TEXT = "#FFFFFF"
+                COLOR_TEXT_SECONDARY = "#D0D0D0"
+                COLOR_TEXT_MUTED = "#999999"
+                StreamSources.brandColorHex = "d71921"
+            }
+            isNothing && !isDark -> {
+                COLOR_BG = "#F4F4F4"
+                COLOR_SURFACE = "#FFFFFF"
+                COLOR_BORDER = "#D4D4D4"
+                COLOR_ACCENT = "#D71921"
+                COLOR_TEXT = "#0A0A0A"
+                COLOR_TEXT_SECONDARY = "#2E2E2E"
+                COLOR_TEXT_MUTED = "#595959"
+                StreamSources.brandColorHex = "d71921"
+            }
+            !isNothing && isDark -> {
+                COLOR_BG = "#070709"
+                COLOR_SURFACE = "#111114"
+                COLOR_BORDER = "#27272A"
+                COLOR_ACCENT = "#E11D48"
+                COLOR_TEXT = "#F4F4F5"
+                COLOR_TEXT_SECONDARY = "#D4D4D8"
+                COLOR_TEXT_MUTED = "#A1A1AA"
+                StreamSources.brandColorHex = "e11d48"
+            }
+            else -> {
+                COLOR_BG = "#F8F8FA"
+                COLOR_SURFACE = "#FFFFFF"
+                COLOR_BORDER = "#E4E4E7"
+                COLOR_ACCENT = "#E11D48"
+                COLOR_TEXT = "#09090B"
+                COLOR_TEXT_SECONDARY = "#27272A"
+                COLOR_TEXT_MUTED = "#52525B"
+                StreamSources.brandColorHex = "e11d48"
+            }
+        }
+    }
+
+    fun headingTypeface(): Typeface =
+        if (IS_NOTHING_THEME) Typeface.MONOSPACE else Typeface.SANS_SERIF
 
     fun dp(context: Context, value: Int): Int =
         TypedValue.applyDimension(
@@ -63,11 +148,11 @@ object UiHelpers {
     ): TextView = TextView(context).apply {
         text = label
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-        setTypeface(typeface, if (selected) Typeface.BOLD else Typeface.NORMAL)
-        setTextColor(if (selected) Color.WHITE else Color.parseColor("#D4D4D8"))
+        setTypeface(headingTypeface(), if (selected) Typeface.BOLD else Typeface.NORMAL)
+        setTextColor(if (selected) Color.WHITE else Color.parseColor(COLOR_TEXT_SECONDARY))
         background = roundedBg(
             fillHex = if (selected) COLOR_ACCENT else COLOR_SURFACE,
-            radiusDp = 8,
+            radiusDp = if (IS_NOTHING_THEME) 4 else 8,
             context = context,
             strokeHex = if (selected) COLOR_ACCENT else COLOR_BORDER
         )
@@ -282,7 +367,7 @@ class MediaAdapter(
         }
 
         val frame = FrameLayout(ctx).apply {
-            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, 10, ctx, UiHelpers.COLOR_BORDER)
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, 4, ctx, UiHelpers.COLOR_BORDER)
             clipToOutline = true
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -300,9 +385,14 @@ class MediaAdapter(
 
         val badgeView = TextView(ctx).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-            setTypeface(typeface, Typeface.BOLD)
+            setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
             setTextColor(Color.WHITE)
-            background = UiHelpers.roundedBg("#CC070709", 6, ctx, UiHelpers.COLOR_BORDER)
+            background = UiHelpers.roundedBg(
+                if (UiHelpers.IS_NOTHING_THEME) "#CC000000" else "#CC070709",
+                if (UiHelpers.IS_NOTHING_THEME) 4 else 6,
+                ctx,
+                UiHelpers.COLOR_BORDER
+            )
             setPadding(UiHelpers.dp(ctx, 6), UiHelpers.dp(ctx, 2), UiHelpers.dp(ctx, 6), UiHelpers.dp(ctx, 2))
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -317,9 +407,9 @@ class MediaAdapter(
         frame.addView(badgeView)
 
         val titleView = TextView(ctx).apply {
-            setTextColor(Color.WHITE)
+            setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            setTypeface(typeface, Typeface.BOLD)
+            setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             setPadding(0, UiHelpers.dp(ctx, 6), 0, 0)
