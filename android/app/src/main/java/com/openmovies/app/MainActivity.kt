@@ -765,7 +765,7 @@ class MainActivity : AppCompatActivity() {
         repo.runAsync({ repo.searchAll(q) }) { results ->
             searchProgress.visibility = View.GONE
             searchAdapter.submitList(results)
-            searchStatusText.text = if (results.isEmpty()) "No matches found for "$q"" else "${results.size} results"
+            searchStatusText.text = if (results.isEmpty()) "No matches found for \"$q\"" else "${results.size} results"
         }
     }
 

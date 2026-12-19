@@ -345,7 +345,7 @@ class CatalogRepository(context: Context) {
         return raw
             .replace(Regex("<br\\\\s*/?>", RegexOption.IGNORE_CASE), " ")
             .replace(Regex("<[^>]+>"), "")
-            .replace("&quot;", "\"")
+            .replace("&quot;", "\\\"")
             .replace("&#039;", "'")
             .replace("&amp;", "&")
             .replace(Regex("\\\\s+"), " ")
