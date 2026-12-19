@@ -3,9 +3,16 @@ package com.openmovies.app
 import android.app.DownloadManager
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.Bundle
+import androidx.core.graphics.PathParser
 import android.text.InputType
 import android.text.TextUtils
 import android.util.TypedValue
@@ -415,6 +422,22 @@ class MainActivity : AppCompatActivity() {
         topRatedAdapter = MediaAdapter(posterLoader, isHorizontal = true, onClick = ::openPlayer)
         body.addView(createCarouselSection("Top Rated Worldwide", topRatedAdapter))
 
+        body.addView(
+            createSocialLinksCard().apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    setMargins(
+                        UiHelpers.dp(this@MainActivity, 14),
+                        UiHelpers.dp(this@MainActivity, 4),
+                        UiHelpers.dp(this@MainActivity, 14),
+                        UiHelpers.dp(this@MainActivity, 20)
+                    )
+                }
+            }
+        )
+
         // Render curated defaults immediately for zero-latency launch
         bindHero(CuratedCatalog.HERO_MOVIE)
         trendingMoviesAdapter.submitList(CuratedCatalog.SEED_MOVIES)
@@ -425,6 +448,91 @@ class MainActivity : AppCompatActivity() {
         scroll.addView(body)
         swipe.addView(scroll)
         return swipe
+    }
+
+    private fun openExternalUrl(url: String) {
+        runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }.onFailure {
+            Toast.makeText(this, "Could not open link", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun createSocialLinksCard(): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, UiHelpers.dp(this@MainActivity, 6), 0, UiHelpers.dp(this@MainActivity, 6))
+        }
+
+        fun iconButton(contentDesc: String, url: String, marginRightDp: Int, drawIcon: (Canvas, Float, Float, Int) -> Unit): FrameLayout {
+            val sizePx = UiHelpers.dp(this@MainActivity, 44)
+            val tint = Color.parseColor(UiHelpers.COLOR_TEXT)
+            val iconView = object : View(this@MainActivity) {
+                override fun onDraw(canvas: Canvas) {
+                    super.onDraw(canvas)
+                    drawIcon(canvas, width.toFloat(), height.toFloat(), tint)
+                }
+            }.apply {
+                val inner = UiHelpers.dp(this@MainActivity, 20)
+                layoutParams = FrameLayout.LayoutParams(inner, inner, Gravity.CENTER)
+            }
+            return FrameLayout(this).apply {
+                contentDescription = contentDesc
+                isClickable = true
+                isFocusable = true
+                background = UiHelpers.roundedBg(
+                    fillHex = UiHelpers.COLOR_SURFACE,
+                    radiusDp = if (UiHelpers.IS_NOTHING_THEME) 4 else 10,
+                    context = this@MainActivity,
+                    strokeHex = UiHelpers.COLOR_BORDER
+                )
+                layoutParams = LinearLayout.LayoutParams(sizePx, sizePx).apply {
+                    setMargins(0, 0, UiHelpers.dp(this@MainActivity, marginRightDp), 0)
+                }
+                addView(iconView)
+                setOnClickListener { openExternalUrl(url) }
+            }
+        }
+
+        val instagramBtn = iconButton("Instagram", "https://instagram.com/thamapra", 12) { canvas, w, h, tint ->
+            val stroke = w * 0.085f
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = tint
+                style = Paint.Style.STROKE
+                strokeWidth = stroke
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+            }
+            val inset = stroke * 0.9f
+            canvas.drawRoundRect(RectF(inset, inset, w - inset, h - inset), w * 0.24f, h * 0.24f, paint)
+            canvas.drawCircle(w * 0.5f, h * 0.5f, w * 0.19f, paint)
+            paint.style = Paint.Style.FILL
+            canvas.drawCircle(w * 0.74f, h * 0.26f, w * 0.06f, paint)
+        }
+
+        val githubPath: Path? = runCatching {
+            PathParser.createPathFromPathData(
+                "M 12 0 C 5.37 0 0 5.37 0 12 c 0 5.31 3.435 9.795 8.205 11.385 c 0.6 0.105 0.825 -0.255 0.825 -0.57 c 0 -0.285 -0.015 -1.23 -0.015 -2.235 c -3.015 0.555 -3.795 -0.735 -4.035 -1.41 c -0.135 -0.345 -0.72 -1.41 -1.23 -1.695 c -0.42 -0.225 -1.02 -0.78 -0.015 -0.795 c 0.945 -0.015 1.62 0.87 1.845 1.23 c 1.08 1.815 2.805 1.305 3.495 0.99 c 0.105 -0.78 0.42 -1.305 0.765 -1.605 c -2.67 -0.3 -5.46 -1.335 -5.46 -5.925 c 0 -1.305 0.465 -2.385 1.23 -3.225 c -0.12 -0.3 -0.54 -1.53 0.12 -3.18 c 0 0 1.005 -0.315 3.3 1.23 c 0.96 -0.27 1.98 -0.405 3 -0.405 s 2.04 0.135 3 0.405 c 2.295 -1.56 3.3 -1.23 3.3 -1.23 c 0.66 1.65 0.24 2.88 0.12 3.18 c 0.765 0.84 1.23 1.905 1.23 3.225 c 0 4.605 -2.805 5.625 -5.475 5.925 c 0.435 0.375 0.81 1.095 0.81 2.22 c 0 1.605 -0.015 2.895 -0.015 3.3 c 0 0.315 0.225 0.69 0.825 0.57 A 12.02 12.02 0 0 0 24 12 c 0 -6.63 -5.37 -12 -12 -12 z"
+            )
+        }.getOrNull()
+
+        val githubBtn = iconButton("GitHub", "https://github.com/Prathamapra", 0) { canvas, w, h, tint ->
+            val src = githubPath ?: return@iconButton
+            val scaled = Path(src)
+            val matrix = Matrix()
+            matrix.setScale(w / 24f, h / 24f)
+            scaled.transform(matrix)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = tint
+                style = Paint.Style.FILL
+            }
+            canvas.drawPath(scaled, paint)
+        }
+
+        row.addView(instagramBtn)
+        row.addView(githubBtn)
+        return row
     }
 
     private fun createCarouselSection(title: String, adapter: MediaAdapter): LinearLayout {
@@ -947,6 +1055,17 @@ class MainActivity : AppCompatActivity() {
         statsCard.addView(libraryStatsText)
         statsCard.addView(clearRow)
         body.addView(statsCard)
+
+        body.addView(
+            createSocialLinksCard().apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    setMargins(0, UiHelpers.dp(this@MainActivity, 16), 0, 0)
+                }
+            }
+        )
 
         scroll.addView(body)
         return scroll

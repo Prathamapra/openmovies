@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Github, Instagram } from 'lucide-react';
 import { AppPage, Movie } from './types/movie';
 import { Navbar } from './components/Navbar';
 import { LogoMark } from './components/Logo';
@@ -227,6 +228,27 @@ export default function App() {
             >
               Search
             </button>
+            <span className="hidden sm:inline text-[var(--om-border-strong)]" aria-hidden="true">|</span>
+            <a
+              href="https://instagram.com/thamapra"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center p-1 text-[var(--om-text-secondary)] hover:text-[var(--om-text)] transition-colors"
+              aria-label="Instagram"
+              title="Instagram"
+            >
+              <Instagram className="w-4 h-4 shrink-0" />
+            </a>
+            <a
+              href="https://github.com/Prathamapra"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center p-1 text-[var(--om-text-secondary)] hover:text-[var(--om-text)] transition-colors"
+              aria-label="GitHub"
+              title="GitHub"
+            >
+              <Github className="w-4 h-4 shrink-0" />
+            </a>
             <ThemeToggle theme={theme} onToggle={toggleTheme} />
             <ModeToggle mode={mode} onToggle={toggleMode} />
           </div>

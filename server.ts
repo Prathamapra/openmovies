@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { fetchAnimeById, fetchAnimeCatalog } from './api/_anime';
 import { buildAndroidKotlinZip } from './api/_androidKotlin';
 import { buildBlockerExtensionZip, buildBlockerUserscript } from './api/_blocker';
-import { buildAdGuardDnsMobileConfig } from './api/dns-profile';
+import { buildAdGuardDnsMobileConfig } from './api/_dnsProfile';
 import {
   fetchImdbSuggestions,
   fetchLiveCatalog,
