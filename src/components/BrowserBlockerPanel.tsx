@@ -5,13 +5,14 @@ import {
   ChevronUp,
   Copy,
   Download,
+  ExternalLink,
   FileCode2,
   Laptop,
   ShieldCheck,
   Smartphone,
   X,
 } from 'lucide-react';
-import { useApkStatus } from '../hooks/useApkStatus';
+import { GITHUB_RELEASES_URL, useApkStatus } from '../hooks/useApkStatus';
 
 const ADGUARD_DOH_URL = 'https://dns.adguard-dns.com/dns-query';
 const ADGUARD_DOT_HOST = 'dns.adguard-dns.com';
@@ -611,19 +612,19 @@ export const BrowserBlockerPanel: React.FC<BrowserBlockerPanelProps> = ({
           <div className="rounded-lg border border-zinc-800/70 bg-[#070709] px-4 py-3 text-xs space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0 max-w-2xl">
-                <p className="font-semibold text-white flex items-center gap-2">
+                <p className="font-semibold text-white flex flex-wrap items-center gap-2">
                   <Smartphone className="w-3.5 h-3.5 text-[#E11D48] shrink-0" />
                   Android App (.apk) — Built-In Ad &amp; Popup Blocker
                   {apkStatus.version && (
                     <span className="font-mono text-[11px] font-normal text-zinc-400">
-                      v{apkStatus.version}
+                      {apkStatus.version}
                     </span>
                   )}
                 </p>
                 <p className="mt-0.5 text-zinc-400 leading-relaxed">
                   {apkStatus.available
-                    ? 'Standalone native Kotlin app with built-in catalog, on-device caching & downloads, and popup/ad blocking across all 7 servers—works independently without relying on this website.'
-                    : 'Run Build Android APK on GitHub to auto-publish the standalone OpenMovies.apk here, or download the self-contained Kotlin project.'}
+                    ? 'Always pulls the latest release from GitHub. Standalone native Kotlin app with on-device catalog, caching, downloads, and ad/popup blocking across all 7 servers.'
+                    : 'No published APK release was found yet on GitHub Releases. Run Build Android APK on GitHub to publish it automatically, or download the Kotlin project.'}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -647,6 +648,15 @@ export const BrowserBlockerPanel: React.FC<BrowserBlockerPanelProps> = ({
                   </button>
                 )}
                 <a
+                  href={apkStatus.releaseUrl || GITHUB_RELEASES_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-[#111114] px-3.5 py-2 min-h-[38px] text-xs font-medium text-zinc-100 hover:border-zinc-500 hover:text-white transition-colors whitespace-nowrap"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  All Releases
+                </a>
+                <a
                   href="/api/android-kotlin.zip"
                   download="OpenMovies-Android-Kotlin.zip"
                   className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-[#111114] px-3.5 py-2 min-h-[38px] text-xs font-medium text-zinc-100 hover:border-zinc-500 hover:text-white transition-colors whitespace-nowrap"
@@ -660,9 +670,17 @@ export const BrowserBlockerPanel: React.FC<BrowserBlockerPanelProps> = ({
             {showApkGuide && !apkStatus.available && (
               <div className="border-t border-zinc-800/70 pt-2.5 text-[11px] text-zinc-400 space-y-1 leading-relaxed">
                 <p>
-                  <strong className="text-zinc-200">1. Auto-publish to this Cloudflare page:</strong>{' '}
-                  Sync your repo to GitHub and open <strong className="text-zinc-200">Actions → Build Android APK → Run workflow</strong>. It builds the signed APK, commits{' '}
-                  <span className="font-mono text-zinc-300">public/OpenMovies.apk</span>, and updates this button to a direct download automatically on the next Cloudflare deploy.
+                  <strong className="text-zinc-200">1. Publish the latest release:</strong>{' '}
+                  Sync your repo to GitHub and run <strong className="text-zinc-200">Actions → Build Android APK → Run workflow</strong>. Once published, this button automatically downloads the newest APK from{' '}
+                  <a
+                    href={GITHUB_RELEASES_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-zinc-200 underline hover:text-white"
+                  >
+                    GitHub Releases
+                  </a>
+                  .
                 </p>
                 <p>
                   <strong className="text-zinc-200">2. Or compile locally:</strong> Click{' '}

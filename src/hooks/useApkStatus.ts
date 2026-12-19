@@ -1,11 +1,18 @@
 import { useEffect, useState } from 'react';
 
+export const GITHUB_RELEASES_URL = 'https://github.com/Prathamapra/openmovies/releases/';
+export const GITHUB_LATEST_RELEASE_API =
+  'https://api.github.com/repos/Prathamapra/openmovies/releases/latest';
+export const GITHUB_LATEST_APK_URL =
+  'https://github.com/Prathamapra/openmovies/releases/latest/download/OpenMovies.apk';
+
 export interface ApkStatus {
   available: boolean;
   downloadUrl: string | null;
+  releaseUrl: string;
   version: string | null;
   builtAt: string | null;
-  source: 'vite-env' | 'cloudflare-asset' | 'env' | 'manifest' | 'none';
+  source: 'vite-env' | 'github-release' | 'cloudflare-asset' | 'env' | 'manifest' | 'none';
 }
 
 function getInitialApkStatus(): ApkStatus {
@@ -14,17 +21,19 @@ function getInitialApkStatus(): ApkStatus {
     return {
       available: true,
       downloadUrl: envUrl,
+      releaseUrl: GITHUB_RELEASES_URL,
       version: null,
       builtAt: null,
       source: 'vite-env',
     };
   }
   return {
-    available: false,
-    downloadUrl: null,
+    available: true,
+    downloadUrl: GITHUB_LATEST_APK_URL,
+    releaseUrl: GITHUB_RELEASES_URL,
     version: null,
     builtAt: null,
-    source: 'none',
+    source: 'github-release',
   };
 }
 
@@ -42,46 +51,73 @@ export function useApkStatus(): ApkStatus {
           const ct = (res.headers.get('content-type') || '').toLowerCase();
           if (ct.includes('application/json')) {
             const data = (await res.json()) as Partial<ApkStatus>;
-            if (data.available && data.downloadUrl) {
-              setStatus({
-                available: true,
-                downloadUrl: data.downloadUrl,
-                version: data.version || null,
-                builtAt: data.builtAt || null,
-                source: data.source || 'cloudflare-asset',
-              });
-              return;
-            }
+            setStatus({
+              available: Boolean(data.available && data.downloadUrl),
+              downloadUrl: data.available && data.downloadUrl ? data.downloadUrl : null,
+              releaseUrl: data.releaseUrl || GITHUB_RELEASES_URL,
+              version: data.version || null,
+              builtAt: data.builtAt || null,
+              source: data.source || 'github-release',
+            });
+            return;
           }
         }
       } catch {
-        // Ignore abort / network errors
+        // Ignore abort / network errors and fall back to GitHub API directly
       }
 
-      // Static fallback check for Vite dev / static hosts
       try {
-        const manifestRes = await fetch('/apk-manifest.json', { signal: controller.signal });
-        const ct = (manifestRes.headers.get('content-type') || '').toLowerCase();
-        if (manifestRes.ok && ct.includes('application/json')) {
-          const manifest = (await manifestRes.json()) as {
-            apkUrl?: string;
-            directPath?: string;
-            version?: string;
-            builtAt?: string;
+        const ghRes = await fetch(GITHUB_LATEST_RELEASE_API, {
+          signal: controller.signal,
+          headers: { Accept: 'application/vnd.github+json' },
+        });
+        if (ghRes.ok) {
+          const data = (await ghRes.json()) as {
+            tag_name?: string;
+            name?: string;
+            published_at?: string;
+            html_url?: string;
+            assets?: Array<{ name?: string; browser_download_url?: string }>;
           };
-          const url = manifest.directPath || manifest.apkUrl;
-          if (url) {
+          const assets = Array.isArray(data.assets) ? data.assets : [];
+          const apkAsset =
+            assets.find((a) => (a.name || '').toLowerCase() === 'openmovies.apk') ||
+            assets.find((a) => (a.name || '').toLowerCase().endsWith('.apk'));
+
+          if (apkAsset?.browser_download_url) {
             setStatus({
               available: true,
-              downloadUrl: url,
-              version: manifest.version || null,
-              builtAt: manifest.builtAt || null,
-              source: 'manifest',
+              downloadUrl: apkAsset.browser_download_url,
+              releaseUrl: data.html_url || GITHUB_RELEASES_URL,
+              version: (data.tag_name || data.name || '').trim() || null,
+              builtAt: data.published_at || null,
+              source: 'github-release',
             });
+            return;
           }
+
+          setStatus({
+            available: false,
+            downloadUrl: null,
+            releaseUrl: data.html_url || GITHUB_RELEASES_URL,
+            version: (data.tag_name || data.name || '').trim() || null,
+            builtAt: data.published_at || null,
+            source: 'none',
+          });
+          return;
+        }
+        if (ghRes.status === 404) {
+          setStatus({
+            available: false,
+            downloadUrl: null,
+            releaseUrl: GITHUB_RELEASES_URL,
+            version: null,
+            builtAt: null,
+            source: 'none',
+          });
         }
       } catch {
-        // Ignore
+        // Keep default GITHUB_LATEST_APK_URL fallback
       }
     }
 

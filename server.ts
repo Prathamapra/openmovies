@@ -300,12 +300,28 @@ app.get('/api/android-kotlin.zip', (c) => {
   });
 });
 
+const GITHUB_RELEASES_PAGE = 'https://github.com/Prathamapra/openmovies/releases/';
+const GITHUB_LATEST_RELEASE_API =
+  'https://api.github.com/repos/Prathamapra/openmovies/releases/latest';
+const GITHUB_LATEST_APK_URL =
+  'https://github.com/Prathamapra/openmovies/releases/latest/download/OpenMovies.apk';
+
 interface ApkManifest {
   apkUrl?: string;
   directPath?: string;
   version?: string;
   builtAt?: string;
 }
+
+interface GithubReleaseLookup {
+  state: 'found' | 'no-release' | 'unavailable';
+  apkUrl: string | null;
+  releaseUrl: string;
+  version: string | null;
+  builtAt: string | null;
+}
+
+let cachedGithubRelease: { result: GithubReleaseLookup; expiresAt: number } | null = null;
 
 function sanitizeSafeApkHref(raw?: string): string | null {
   if (!raw || typeof raw !== 'string') return null;
@@ -323,6 +339,94 @@ function sanitizeSafeApkHref(raw?: string): string | null {
     return null;
   }
   return null;
+}
+
+async function fetchLatestGithubReleaseApk(): Promise<GithubReleaseLookup> {
+  const now = Date.now();
+  if (cachedGithubRelease && now < cachedGithubRelease.expiresAt) {
+    return cachedGithubRelease.result;
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 4500);
+  try {
+    const res = await fetch(GITHUB_LATEST_RELEASE_API, {
+      signal: controller.signal,
+      headers: {
+        Accept: 'application/vnd.github+json',
+        'User-Agent': 'OpenMovies-App',
+      },
+    });
+
+    if (res.status === 404) {
+      const result: GithubReleaseLookup = {
+        state: 'no-release',
+        apkUrl: null,
+        releaseUrl: GITHUB_RELEASES_PAGE,
+        version: null,
+        builtAt: null,
+      };
+      cachedGithubRelease = { result, expiresAt: now + 60_000 };
+      return result;
+    }
+
+    if (!res.ok) {
+      const result: GithubReleaseLookup = {
+        state: 'unavailable',
+        apkUrl: null,
+        releaseUrl: GITHUB_RELEASES_PAGE,
+        version: null,
+        builtAt: null,
+      };
+      cachedGithubRelease = { result, expiresAt: now + 30_000 };
+      return result;
+    }
+
+    const data = (await res.json()) as {
+      tag_name?: string;
+      name?: string;
+      published_at?: string;
+      html_url?: string;
+      assets?: Array<{ name?: string; browser_download_url?: string }>;
+    };
+
+    const assets = Array.isArray(data.assets) ? data.assets : [];
+    const apkAsset =
+      assets.find((a) => (a.name || '').toLowerCase() === 'openmovies.apk') ||
+      assets.find((a) => (a.name || '').toLowerCase().endsWith('.apk'));
+
+    const safeApkUrl = sanitizeSafeApkHref(apkAsset?.browser_download_url);
+    const safeReleaseUrl = sanitizeSafeApkHref(data.html_url) || GITHUB_RELEASES_PAGE;
+
+    const result: GithubReleaseLookup = safeApkUrl
+      ? {
+          state: 'found',
+          apkUrl: safeApkUrl,
+          releaseUrl: safeReleaseUrl,
+          version: (data.tag_name || data.name || '').trim() || null,
+          builtAt: data.published_at || null,
+        }
+      : {
+          state: 'no-release',
+          apkUrl: null,
+          releaseUrl: safeReleaseUrl,
+          version: (data.tag_name || data.name || '').trim() || null,
+          builtAt: data.published_at || null,
+        };
+
+    cachedGithubRelease = { result, expiresAt: now + 5 * 60_000 };
+    return result;
+  } catch {
+    return {
+      state: 'unavailable',
+      apkUrl: null,
+      releaseUrl: GITHUB_RELEASES_PAGE,
+      version: null,
+      builtAt: null,
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 async function readApkManifestFromAssets(
@@ -364,26 +468,50 @@ async function fetchStaticApkFromAssets(
 
 app.get('/api/apk-status', async (c) => {
   const envApkUrl = sanitizeSafeApkHref(c.env?.ANDROID_APK_URL);
-  const manifest = await readApkManifestFromAssets(c.env?.ASSETS, c.req.url);
-  const staticHead = await fetchStaticApkFromAssets(c.env?.ASSETS, c.req.url, 'HEAD');
-
-  if (staticHead) {
-    return c.json({
-      available: true,
-      downloadUrl: '/api/android.apk',
-      version: manifest?.version || '1.0.1',
-      builtAt: manifest?.builtAt || null,
-      source: 'cloudflare-asset',
-    });
-  }
-
   if (envApkUrl) {
     return c.json({
       available: true,
       downloadUrl: '/api/android.apk',
+      releaseUrl: GITHUB_RELEASES_PAGE,
+      version: null,
+      builtAt: null,
+      source: 'env',
+    });
+  }
+
+  const ghRelease = await fetchLatestGithubReleaseApk();
+  if (ghRelease.state === 'found' && ghRelease.apkUrl) {
+    return c.json({
+      available: true,
+      downloadUrl: '/api/android.apk',
+      releaseUrl: ghRelease.releaseUrl,
+      version: ghRelease.version,
+      builtAt: ghRelease.builtAt,
+      source: 'github-release',
+    });
+  }
+
+  if (ghRelease.state === 'unavailable') {
+    return c.json({
+      available: true,
+      downloadUrl: '/api/android.apk',
+      releaseUrl: GITHUB_RELEASES_PAGE,
+      version: null,
+      builtAt: null,
+      source: 'github-release',
+    });
+  }
+
+  const manifest = await readApkManifestFromAssets(c.env?.ASSETS, c.req.url);
+  const staticHead = await fetchStaticApkFromAssets(c.env?.ASSETS, c.req.url, 'HEAD');
+  if (staticHead) {
+    return c.json({
+      available: true,
+      downloadUrl: '/api/android.apk',
+      releaseUrl: GITHUB_RELEASES_PAGE,
       version: manifest?.version || null,
       builtAt: manifest?.builtAt || null,
-      source: 'env',
+      source: 'cloudflare-asset',
     });
   }
 
@@ -392,6 +520,7 @@ app.get('/api/apk-status', async (c) => {
     return c.json({
       available: true,
       downloadUrl: '/api/android.apk',
+      releaseUrl: GITHUB_RELEASES_PAGE,
       version: manifest?.version || null,
       builtAt: manifest?.builtAt || null,
       source: 'manifest',
@@ -401,13 +530,27 @@ app.get('/api/apk-status', async (c) => {
   return c.json({
     available: false,
     downloadUrl: null,
-    version: null,
-    builtAt: null,
+    releaseUrl: ghRelease.releaseUrl,
+    version: ghRelease.version,
+    builtAt: ghRelease.builtAt,
     source: 'none',
   });
 });
 
 app.get('/api/android.apk', async (c) => {
+  const envApkUrl = sanitizeSafeApkHref(c.env?.ANDROID_APK_URL);
+  if (envApkUrl) {
+    return c.redirect(envApkUrl, 302);
+  }
+
+  const ghRelease = await fetchLatestGithubReleaseApk();
+  if (ghRelease.state === 'found' && ghRelease.apkUrl) {
+    return c.redirect(ghRelease.apkUrl, 302);
+  }
+  if (ghRelease.state === 'unavailable') {
+    return c.redirect(GITHUB_LATEST_APK_URL, 302);
+  }
+
   const staticRes = await fetchStaticApkFromAssets(c.env?.ASSETS, c.req.url, 'GET');
   if (staticRes) {
     const headers = new Headers(staticRes.headers);
@@ -420,24 +563,13 @@ app.get('/api/android.apk', async (c) => {
     });
   }
 
-  const envApkUrl = sanitizeSafeApkHref(c.env?.ANDROID_APK_URL);
-  if (envApkUrl) {
-    return c.redirect(envApkUrl, 302);
-  }
-
   const manifest = await readApkManifestFromAssets(c.env?.ASSETS, c.req.url);
   const manifestApkUrl = sanitizeSafeApkHref(manifest?.apkUrl);
   if (manifestApkUrl) {
     return c.redirect(manifestApkUrl, 302);
   }
 
-  return c.json(
-    {
-      error:
-        'OpenMovies.apk has not been published yet. Run Actions → Build Android APK on GitHub or build the Kotlin project in Android Studio.',
-    },
-    404
-  );
+  return c.redirect(ghRelease.releaseUrl || GITHUB_RELEASES_PAGE, 302);
 });
 
 export default app;
