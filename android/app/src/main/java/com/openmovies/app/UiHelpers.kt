@@ -125,10 +125,18 @@ object UiHelpers {
                 addRequestHeader(
                     "User-Agent",
                     userAgent?.takeIf { it.isNotBlank() }
-                        ?: "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+                        ?: "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
                 )
+                addRequestHeader("DNT", "1")
+                addRequestHeader("Sec-GPC", "1")
                 if (!referer.isNullOrBlank()) {
-                    addRequestHeader("Referer", referer)
+                    val originOnly = runCatching {
+                        val u = Uri.parse(referer)
+                        if (u.scheme != null && u.host != null) "${u.scheme}://${u.host}/" else null
+                    }.getOrNull()
+                    if (originOnly != null) {
+                        addRequestHeader("Referer", originOnly)
+                    }
                 }
                 setNotificationVisibility(
                     DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED

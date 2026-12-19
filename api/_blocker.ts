@@ -96,6 +96,33 @@ export const AD_BLOCK_DOMAINS = [
   'revcontent.com',
   'rtmark.net',
   'whos.amung.us',
+  'google-analytics.com',
+  'googletagmanager.com',
+  'analytics.google.com',
+  'static.cloudflareinsights.com',
+  'beacon.cloudflare.com',
+  'sentry.io',
+  'browser.sentry-cdn.com',
+  'hotjar.com',
+  'clarity.ms',
+  'amplitude.com',
+  'mixpanel.com',
+  'segment.io',
+  'segment.com',
+  'fingerprintjs.com',
+  'fpjs.io',
+  'openfpcdn.io',
+  'fullstory.com',
+  'bugsnag.com',
+  'scorecardresearch.com',
+  'quantserve.com',
+  'matomo.cloud',
+  'plausible.io',
+  'yandex.ru',
+  'facebook.net',
+  'connect.facebook.net',
+  'bat.bing.com',
+  'pixel.advertising.com',
 ];
 
 export function buildPopupGuardScriptBody(isUserscript: boolean): string {
@@ -169,6 +196,73 @@ export function buildPopupGuardScriptBody(isUserscript: boolean): string {
     });
   } catch {
     targetWin.__openMoviesPopupGuardInstalled = true;
+  }
+
+  // Privacy Shield: hide referrer, drop analytics beacons, and return generic non-identifying device values
+  try {
+    Object.defineProperty(targetWin.document, 'referrer', {
+      get: () => '',
+      configurable: true,
+    });
+  } catch {
+    // Ignore locked referrer property
+  }
+
+  try {
+    if (targetWin.navigator) {
+      const navProto = Object.getPrototypeOf(targetWin.navigator) || targetWin.navigator;
+      const safeDefine = (obj, prop, getter) => {
+        try {
+          Object.defineProperty(obj, prop, { get: getter, configurable: true });
+        } catch {
+          try {
+            Object.defineProperty(targetWin.navigator, prop, { get: getter, configurable: true });
+          } catch {
+            // Ignore locked navigator property
+          }
+        }
+      };
+
+      safeDefine(navProto, 'doNotTrack', () => '1');
+      safeDefine(navProto, 'globalPrivacyControl', () => true);
+      safeDefine(navProto, 'deviceMemory', () => 4);
+      safeDefine(navProto, 'hardwareConcurrency', () => 4);
+      safeDefine(navProto, 'language', () => 'en-US');
+      safeDefine(navProto, 'languages', () => ['en-US', 'en']);
+
+      try {
+        targetWin.navigator.sendBeacon = () => true;
+      } catch {
+        // Ignore locked sendBeacon
+      }
+
+      if (typeof targetWin.navigator.getBattery === 'function') {
+        try {
+          targetWin.navigator.getBattery = () =>
+            Promise.resolve({
+              charging: true,
+              chargingTime: 0,
+              dischargingTime: Infinity,
+              level: 1,
+              addEventListener: () => {},
+              removeEventListener: () => {},
+            });
+        } catch {
+          // Ignore locked getBattery
+        }
+      }
+
+      if (targetWin.navigator.clipboard) {
+        try {
+          targetWin.navigator.clipboard.readText = () => Promise.resolve('');
+          targetWin.navigator.clipboard.read = () => Promise.resolve([]);
+        } catch {
+          // Ignore locked clipboard
+        }
+      }
+    }
+  } catch {
+    // Ignore privacy shield override errors
   }
 
   const isAllowedUrl = (raw) => {

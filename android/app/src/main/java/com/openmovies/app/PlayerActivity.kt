@@ -313,7 +313,7 @@ class PlayerActivity : AppCompatActivity() {
         val streamCount = detectedMediaStreams.size
         downloadBtn.text = if (streamCount > 0) "Download ($streamCount)" else "Download"
         shieldStatusView.text =
-            "Native Ad & Popup Shield Active · ${AdBlocker.blockedCounter.get()} ad/tracker requests blocked · Direct device streaming"
+            "Ad, Popup & Privacy Shield Active · ${AdBlocker.blockedCounter.get()} ads/trackers blocked · Reduced UA & 3rd-party cookies blocked"
     }
 
     private fun resolveMetadataOnDevice() {
@@ -494,7 +494,14 @@ class PlayerActivity : AppCompatActivity() {
             webView.visibility = View.VISIBLE
             playerProgress.progress = 15
             playerProgress.visibility = View.VISIBLE
-            webView.loadUrl(url)
+            webView.loadUrl(
+                url,
+                mapOf(
+                    "DNT" to "1",
+                    "Sec-GPC" to "1",
+                    "Referrer-Policy" to "no-referrer"
+                )
+            )
         } else {
             showMissingTmdbFallback()
         }
@@ -736,7 +743,14 @@ class PlayerActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
         }
         configurePlayerWebView(portalWeb, isDownloadPortal = true)
-        portalWeb.loadUrl(startUrl)
+        portalWeb.loadUrl(
+            startUrl,
+            mapOf(
+                "DNT" to "1",
+                "Sec-GPC" to "1",
+                "Referrer-Policy" to "no-referrer"
+            )
+        )
 
         container.addView(header)
         container.addView(portalWeb)
@@ -748,7 +762,8 @@ class PlayerActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     private fun configurePlayerWebView(targetWeb: WebView, isDownloadPortal: Boolean = false) {
         CookieManager.getInstance().setAcceptCookie(true)
-        CookieManager.getInstance().setAcceptThirdPartyCookies(targetWeb, true)
+        // Block cross-site third-party tracking cookies from ad networks & embed trackers
+        CookieManager.getInstance().setAcceptThirdPartyCookies(targetWeb, false)
 
         targetWeb.settings.apply {
             javaScriptEnabled = true
@@ -763,9 +778,8 @@ class PlayerActivity : AppCompatActivity() {
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             loadWithOverviewMode = true
             useWideViewPort = true
-            userAgentString = userAgentString
-                .replace("; wv)", ")")
-                .replace("; wv;", ";")
+            // Use standard reduced generic Chrome UA so real phone model & OS build are not leaked
+            userAgentString = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
         }
 
         targetWeb.webViewClient = object : WebViewClient() {

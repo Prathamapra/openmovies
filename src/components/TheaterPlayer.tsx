@@ -82,14 +82,6 @@ const buildVidriftUrl = (path: string, opts: VidriftBuildOpts = {}): string => {
     params.set('title', opts.title.trim());
   }
   params.set('brandColor', 'e11d48');
-  if (
-    typeof window !== 'undefined' &&
-    window.location.protocol === 'https:' &&
-    !['localhost', '127.0.0.1'].includes(window.location.hostname)
-  ) {
-    params.set('brandLogo', `${window.location.origin}/favicon.svg`);
-    params.set('watermark', '1');
-  }
   if (opts.poster && /^https:\/\//i.test(opts.poster)) {
     params.set('poster', opts.poster);
   }
@@ -251,6 +243,14 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
   const [enrichedMovie, setEnrichedMovie] = useState<Movie>(movie);
   const [resolvingDetails, setResolvingDetails] = useState(false);
   const [manualTmdbInput, setManualTmdbInput] = useState('');
+  const [adShield, setAdShield] = useState<boolean>(() => {
+    try {
+      const stored = localStorage.getItem('openmovies_ad_shield');
+      return stored === 'false' ? false : true;
+    } catch {
+      return true;
+    }
+  });
   const [focusGuard, setFocusGuard] = useState<boolean>(() => {
     try {
       const stored = localStorage.getItem('openmovies_focus_guard');
@@ -444,6 +444,14 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
       setIsNestedPreview(true);
     }
   }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('openmovies_ad_shield', String(adShield));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [adShield]);
 
   useEffect(() => {
     try {
@@ -784,6 +792,11 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
     }
   };
 
+  const handleToggleAdShield = () => {
+    setAdShield((v) => !v);
+    setFrameKey((k) => k + 1);
+  };
+
   const handleToggleFocusGuard = () => {
     setFocusGuard((v) => !v);
   };
@@ -861,8 +874,26 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
 
           <button
             type="button"
+            onClick={handleToggleAdShield}
+            title="Built-in iframe sandbox ad blocker — stops popups and hides page origin without any extension. Toggle off only if a server refuses sandboxed playback."
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 min-h-[40px] text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              adShield
+                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+                : 'border-zinc-800 bg-[#111114] text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+            }`}
+          >
+            {adShield ? (
+              <ShieldCheck className="w-3.5 h-3.5" />
+            ) : (
+              <ShieldOff className="w-3.5 h-3.5" />
+            )}
+            {adShield ? 'Ad Shield: On' : 'Ad Shield: Off'}
+          </button>
+
+          <button
+            type="button"
             onClick={handleToggleFocusGuard}
-            title="Guard parent focus and detect escaped popup tabs without sandboxing"
+            title="Guard parent focus and detect escaped popup tabs when Ad Shield is off"
             className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 min-h-[40px] text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               focusGuard
                 ? 'border-zinc-700 bg-zinc-100 text-zinc-950 hover:bg-white'
@@ -974,14 +1005,19 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                   : isTv
                     ? `s${season}e${episode}-${tvSourceId}`
                     : movieSourceId
-              }-${frameKey}`}
+              }-${adShield ? 'sb' : 'raw'}-${frameKey}`}
               src={embedUrl}
               width="100%"
               height="100%"
               frameBorder="0"
               allowFullScreen
               allow="autoplay; fullscreen; picture-in-picture"
-              referrerPolicy="strict-origin-when-cross-origin"
+              referrerPolicy="no-referrer"
+              sandbox={
+                adShield
+                  ? 'allow-scripts allow-same-origin allow-forms allow-presentation allow-fullscreen'
+                  : undefined
+              }
               onLoad={() => {
                 if (!activeSourceId.startsWith('vidrift-')) return;
                 iframeRef.current?.contentWindow?.postMessage(
@@ -1236,7 +1272,12 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                   src={streamripUrl}
                   title={`Streamrip download options for ${enrichedMovie.title}`}
                   className="w-full h-[540px] sm:h-[680px] border-0"
-                  referrerPolicy="strict-origin-when-cross-origin"
+                  referrerPolicy="no-referrer"
+                  sandbox={
+                    adShield
+                      ? 'allow-scripts allow-same-origin allow-forms allow-downloads'
+                      : undefined
+                  }
                 />
               </div>
             )}
@@ -1246,9 +1287,22 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
         {escapedTabsCount > 0 && !popupNoticeDismissed && (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-[#111114] px-4 py-3 text-xs text-zinc-300">
             <span>
-              Popup tab detected ({escapedTabsCount}). Browsers block parent pages from stopping cross-origin iframe popups without sandbox—enable DNS blocking or a browser content blocker below to stop popups on all 7 servers.
+              Popup tab detected ({escapedTabsCount}). Turn on <strong className="text-white">Ad Shield</strong> above to block iframe popups directly, or use DNS / extension blocking if a server requires Ad Shield off.
             </span>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {!adShield && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdShield(true);
+                    setFrameKey((k) => k + 1);
+                    setPopupNoticeDismissed(true);
+                  }}
+                  className="rounded-md bg-emerald-600 px-3 py-1.5 min-h-[34px] text-xs font-semibold text-white hover:bg-emerald-500 transition-colors whitespace-nowrap"
+                >
+                  Turn On Ad Shield
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
