@@ -1,4 +1,4 @@
-import type { AndroidProjectFile } from '../_androidKotlin';
+import type { AndroidProjectFile } from '../androidKotlin';
 
 export function buildGradleAndResourceFiles(): AndroidProjectFile[] {
   return [
@@ -189,6 +189,16 @@ dependencies {
         <item name="android:windowBackground">@color/cinema_bg</item>
         <item name="android:statusBarColor">@color/cinema_bg</item>
         <item name="android:navigationBarColor">@color/cinema_bg</item>
+    </style>
+    <style name="Theme.OpenMovies.Dark" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:navigationBarColor">#000000</item>
+    </style>
+    <style name="Theme.OpenMovies.Light" parent="Theme.Material3.Light.NoActionBar">
+        <item name="android:windowBackground">#F4F4F4</item>
+        <item name="android:statusBarColor">#F4F4F4</item>
+        <item name="android:navigationBarColor">#F4F4F4</item>
     </style>
 </resources>
 `,

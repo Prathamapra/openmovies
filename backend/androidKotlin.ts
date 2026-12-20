@@ -1,8 +1,8 @@
-import { createStoreZip } from './_blocker';
-import { buildGradleAndResourceFiles } from './_android/gradleFiles';
-import { buildCoreKotlinFiles } from './_android/coreFiles';
-import { buildRepositoryKotlinFiles } from './_android/repoFiles';
-import { buildUiKotlinFiles } from './_android/uiFiles';
+import { createStoreZip } from './blocker';
+import { buildGradleAndResourceFiles } from './androidTemplate/gradleFiles';
+import { buildCoreKotlinFiles } from './androidTemplate/coreFiles';
+import { buildRepositoryKotlinFiles } from './androidTemplate/repoFiles';
+import { buildUiKotlinFiles } from './androidTemplate/uiFiles';
 
 export interface AndroidProjectFile {
   name: string;

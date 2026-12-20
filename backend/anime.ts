@@ -1,4 +1,4 @@
-import type { EpisodeInfo, WebMovieResult } from './_imdb';
+import type { EpisodeInfo, WebMovieResult } from './imdb';
 
 interface AniListMedia {
   id: number;

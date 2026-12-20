@@ -1,4 +1,4 @@
-import type { AndroidProjectFile } from '../_androidKotlin';
+import type { AndroidProjectFile } from '../androidKotlin';
 
 function buildCatalogRepositoryKt(): string {
   return `package com.openmovies.app

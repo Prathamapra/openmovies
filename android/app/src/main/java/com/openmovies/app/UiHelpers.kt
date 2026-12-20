@@ -5,8 +5,17 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.DashPathEffect
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Shader
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Environment
@@ -36,11 +45,16 @@ object UiHelpers {
     var IS_DARK_MODE: Boolean = true
     var COLOR_BG: String = "#000000"
     var COLOR_SURFACE: String = "#0A0A0A"
+    var COLOR_SURFACE_ALT: String = "#141414"
     var COLOR_BORDER: String = "#262626"
+    var COLOR_BORDER_STRONG: String = "#3F3F3F"
     var COLOR_ACCENT: String = "#D71921"
+    var COLOR_ACCENT_TINT: String = "#28D71921"
     var COLOR_TEXT: String = "#FFFFFF"
     var COLOR_TEXT_SECONDARY: String = "#D0D0D0"
     var COLOR_TEXT_MUTED: String = "#999999"
+    var COLOR_HINT: String = "#737373"
+    var COLOR_DOT: String = "#1FFFFFFF"
 
     fun applySavedTheme(context: Context) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -76,41 +90,61 @@ object UiHelpers {
             isNothing && isDark -> {
                 COLOR_BG = "#000000"
                 COLOR_SURFACE = "#0A0A0A"
+                COLOR_SURFACE_ALT = "#161616"
                 COLOR_BORDER = "#262626"
+                COLOR_BORDER_STRONG = "#404040"
                 COLOR_ACCENT = "#D71921"
+                COLOR_ACCENT_TINT = "#2ED71921"
                 COLOR_TEXT = "#FFFFFF"
-                COLOR_TEXT_SECONDARY = "#D0D0D0"
+                COLOR_TEXT_SECONDARY = "#D4D4D4"
                 COLOR_TEXT_MUTED = "#999999"
+                COLOR_HINT = "#737373"
+                COLOR_DOT = "#21FFFFFF"
                 StreamSources.brandColorHex = "d71921"
             }
             isNothing && !isDark -> {
                 COLOR_BG = "#F4F4F4"
                 COLOR_SURFACE = "#FFFFFF"
+                COLOR_SURFACE_ALT = "#EAEAEA"
                 COLOR_BORDER = "#D4D4D4"
+                COLOR_BORDER_STRONG = "#A3A3A3"
                 COLOR_ACCENT = "#D71921"
+                COLOR_ACCENT_TINT = "#22D71921"
                 COLOR_TEXT = "#0A0A0A"
                 COLOR_TEXT_SECONDARY = "#2E2E2E"
                 COLOR_TEXT_MUTED = "#595959"
+                COLOR_HINT = "#737373"
+                COLOR_DOT = "#1E000000"
                 StreamSources.brandColorHex = "d71921"
             }
             !isNothing && isDark -> {
                 COLOR_BG = "#070709"
                 COLOR_SURFACE = "#111114"
+                COLOR_SURFACE_ALT = "#1A1A20"
                 COLOR_BORDER = "#27272A"
+                COLOR_BORDER_STRONG = "#3F3F46"
                 COLOR_ACCENT = "#E11D48"
+                COLOR_ACCENT_TINT = "#29E11D48"
                 COLOR_TEXT = "#F4F4F5"
                 COLOR_TEXT_SECONDARY = "#D4D4D8"
                 COLOR_TEXT_MUTED = "#A1A1AA"
+                COLOR_HINT = "#71717A"
+                COLOR_DOT = "#00000000"
                 StreamSources.brandColorHex = "e11d48"
             }
             else -> {
                 COLOR_BG = "#F8F8FA"
                 COLOR_SURFACE = "#FFFFFF"
+                COLOR_SURFACE_ALT = "#F1F1F4"
                 COLOR_BORDER = "#E4E4E7"
+                COLOR_BORDER_STRONG = "#D4D4D8"
                 COLOR_ACCENT = "#E11D48"
+                COLOR_ACCENT_TINT = "#1FE11D48"
                 COLOR_TEXT = "#09090B"
                 COLOR_TEXT_SECONDARY = "#27272A"
                 COLOR_TEXT_MUTED = "#52525B"
+                COLOR_HINT = "#71717A"
+                COLOR_DOT = "#00000000"
                 StreamSources.brandColorHex = "e11d48"
             }
         }
@@ -118,6 +152,108 @@ object UiHelpers {
 
     fun headingTypeface(): Typeface =
         if (IS_NOTHING_THEME) Typeface.MONOSPACE else Typeface.SANS_SERIF
+
+    fun cardRadiusDp(): Int = if (IS_NOTHING_THEME) 4 else 12
+    fun heroRadiusDp(): Int = if (IS_NOTHING_THEME) 6 else 16
+    fun btnRadiusDp(): Int = if (IS_NOTHING_THEME) 4 else 10
+    fun chipRadiusDp(): Int = if (IS_NOTHING_THEME) 4 else 18
+
+    fun formatHeading(title: String): String =
+        if (IS_NOTHING_THEME) title.uppercase(Locale.US) else title
+
+    fun dotGridBackground(context: Context): Drawable {
+        if (!IS_NOTHING_THEME) {
+            return ColorDrawable(Color.parseColor(COLOR_BG))
+        }
+        val spacing = dp(context, 18).coerceAtLeast(18)
+        val dotRadius = (context.resources.displayMetrics.density * 1.15f).coerceAtLeast(1.2f)
+        val tile = Bitmap.createBitmap(spacing, spacing, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(tile)
+        canvas.drawColor(Color.parseColor(COLOR_BG))
+        val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor(COLOR_DOT)
+            style = Paint.Style.FILL
+        }
+        val half = spacing / 2f
+        canvas.drawCircle(half, half, dotRadius, dotPaint)
+        val shader = BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+        val paint = Paint().apply { this.shader = shader }
+        return object : Drawable() {
+            override fun draw(c: Canvas) {
+                c.drawRect(bounds, paint)
+            }
+            override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+            override fun setColorFilter(cf: android.graphics.ColorFilter?) { paint.colorFilter = cf }
+            @Deprecated("Deprecated in Java")
+            override fun getOpacity(): Int = android.graphics.PixelFormat.OPAQUE
+        }
+    }
+
+    fun dottedDivider(context: Context): View = object : View(context) {
+        private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor(if (IS_NOTHING_THEME) COLOR_BORDER_STRONG else COLOR_BORDER)
+            style = Paint.Style.STROKE
+            strokeWidth = dp(context, 1).toFloat().coerceAtLeast(1f)
+            if (IS_NOTHING_THEME) {
+                pathEffect = DashPathEffect(floatArrayOf(dp(context, 3).toFloat(), dp(context, 4).toFloat()), 0f)
+            }
+        }
+        private val path = Path()
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            path.reset()
+            val y = height / 2f
+            path.moveTo(0f, y)
+            path.lineTo(width.toFloat(), y)
+            canvas.drawPath(path, linePaint)
+        }
+    }.apply {
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            dp(context, 1).coerceAtLeast(1)
+        )
+    }
+
+    fun brandLogoMark(context: Context, sizeDp: Int): View {
+        val sizePx = dp(context, sizeDp)
+        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor(COLOR_TEXT)
+            style = Paint.Style.STROKE
+            strokeWidth = context.resources.displayMetrics.density * (if (IS_NOTHING_THEME) 1.8f else 2f)
+            strokeCap = Paint.Cap.ROUND
+            if (IS_NOTHING_THEME) {
+                pathEffect = DashPathEffect(
+                    floatArrayOf(context.resources.displayMetrics.density * 1.6f, context.resources.displayMetrics.density * 2.8f),
+                    0f
+                )
+            }
+        }
+        val playPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor(COLOR_ACCENT)
+            style = Paint.Style.FILL
+        }
+        val triPath = Path()
+        return object : View(context) {
+            override fun onDraw(canvas: Canvas) {
+                super.onDraw(canvas)
+                val cx = width / 2f
+                val cy = height / 2f
+                val r = (minOf(width, height) / 2f) - ringPaint.strokeWidth
+                canvas.drawCircle(cx, cy, r, ringPaint)
+                triPath.reset()
+                val s = r * 0.44f
+                triPath.moveTo(cx - s * 0.62f, cy - s)
+                triPath.lineTo(cx + s * 1.05f, cy)
+                triPath.lineTo(cx - s * 0.62f, cy + s)
+                triPath.close()
+                canvas.drawPath(triPath, playPaint)
+            }
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(sizePx, sizePx).apply {
+                setMargins(0, 0, dp(context, 8), 0)
+            }
+        }
+    }
 
     fun dp(context: Context, value: Int): Int =
         TypedValue.applyDimension(
@@ -146,15 +282,16 @@ object UiHelpers {
         selected: Boolean,
         onClick: () -> Unit
     ): TextView = TextView(context).apply {
-        text = label
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        text = if (IS_NOTHING_THEME) label.uppercase(Locale.US) else label
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, if (IS_NOTHING_THEME) 11f else 12f)
         setTypeface(headingTypeface(), if (selected) Typeface.BOLD else Typeface.NORMAL)
+        letterSpacing = if (IS_NOTHING_THEME) 0.04f else 0f
         setTextColor(if (selected) Color.WHITE else Color.parseColor(COLOR_TEXT_SECONDARY))
         background = roundedBg(
             fillHex = if (selected) COLOR_ACCENT else COLOR_SURFACE,
-            radiusDp = if (IS_NOTHING_THEME) 4 else 8,
+            radiusDp = chipRadiusDp(),
             context = context,
-            strokeHex = if (selected) COLOR_ACCENT else COLOR_BORDER
+            strokeHex = if (selected) COLOR_ACCENT else if (IS_NOTHING_THEME) COLOR_BORDER_STRONG else COLOR_BORDER
         )
         setPadding(dp(context, 12), dp(context, 7), dp(context, 12), dp(context, 7))
         gravity = Gravity.CENTER
@@ -367,7 +504,7 @@ class MediaAdapter(
         }
 
         val frame = FrameLayout(ctx).apply {
-            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, 4, ctx, UiHelpers.COLOR_BORDER)
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, UiHelpers.cardRadiusDp(), ctx, UiHelpers.COLOR_BORDER)
             clipToOutline = true
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -385,13 +522,13 @@ class MediaAdapter(
 
         val badgeView = TextView(ctx).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-            setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
             setTextColor(Color.WHITE)
             background = UiHelpers.roundedBg(
-                if (UiHelpers.IS_NOTHING_THEME) "#CC000000" else "#CC070709",
-                if (UiHelpers.IS_NOTHING_THEME) 4 else 6,
+                if (UiHelpers.IS_NOTHING_THEME) "#D9000000" else "#CC070709",
+                UiHelpers.btnRadiusDp(),
                 ctx,
-                UiHelpers.COLOR_BORDER
+                if (UiHelpers.IS_NOTHING_THEME) "#40FFFFFF" else "#33FFFFFF"
             )
             setPadding(UiHelpers.dp(ctx, 6), UiHelpers.dp(ctx, 2), UiHelpers.dp(ctx, 6), UiHelpers.dp(ctx, 2))
             layoutParams = FrameLayout.LayoutParams(
@@ -409,7 +546,7 @@ class MediaAdapter(
         val titleView = TextView(ctx).apply {
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             setPadding(0, UiHelpers.dp(ctx, 6), 0, 0)
@@ -417,7 +554,8 @@ class MediaAdapter(
 
         val metaView = TextView(ctx).apply {
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT_MUTED))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            setTypeface(if (UiHelpers.IS_NOTHING_THEME) Typeface.MONOSPACE else Typeface.SANS_SERIF, Typeface.NORMAL)
             isSingleLine = true
             ellipsize = TextUtils.TruncateAt.END
             setPadding(0, UiHelpers.dp(ctx, 2), 0, 0)

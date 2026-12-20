@@ -1,9 +1,9 @@
-import type { AndroidProjectFile } from '../_androidKotlin';
+import type { AndroidProjectFile } from '../androidKotlin';
 import {
   AD_BLOCK_DOMAINS,
   buildPopupGuardScriptBody,
   EMBED_DOMAINS,
-} from '../_blocker';
+} from '../blocker';
 
 function toBase64Utf8(text: string): string {
   const bytes = new TextEncoder().encode(text);

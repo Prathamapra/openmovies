@@ -1,14 +1,14 @@
 import { Hono } from 'hono';
-import { fetchAnimeById, fetchAnimeCatalog } from './api/_anime';
-import { buildAndroidKotlinZip } from './api/_androidKotlin';
-import { buildBlockerExtensionZip, buildBlockerUserscript } from './api/_blocker';
-import { buildAdGuardDnsMobileConfig } from './api/_dnsProfile';
+import { fetchAnimeById, fetchAnimeCatalog } from './backend/anime';
+import { buildAndroidKotlinZip } from './backend/androidKotlin';
+import { buildBlockerExtensionZip, buildBlockerUserscript } from './backend/blocker';
+import { buildAdGuardDnsMobileConfig } from './backend/dnsProfile';
 import {
   fetchImdbSuggestions,
   fetchLiveCatalog,
   fetchMovieDetailsById,
   fetchRegionalCatalog,
-} from './api/_imdb';
+} from './backend/imdb';
 
 export interface WorkerEnv {
   DB?: D1Database;

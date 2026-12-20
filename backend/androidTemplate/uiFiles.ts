@@ -1,4 +1,4 @@
-import type { AndroidProjectFile } from '../_androidKotlin';
+import type { AndroidProjectFile } from '../androidKotlin';
 
 function buildUiHelpersKt(): string {
   return `package com.openmovies.app
@@ -8,8 +8,17 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.DashPathEffect
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Shader
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Environment
@@ -39,11 +48,16 @@ object UiHelpers {
     var IS_DARK_MODE: Boolean = true
     var COLOR_BG: String = "#000000"
     var COLOR_SURFACE: String = "#0A0A0A"
+    var COLOR_SURFACE_ALT: String = "#141414"
     var COLOR_BORDER: String = "#262626"
+    var COLOR_BORDER_STRONG: String = "#3F3F3F"
     var COLOR_ACCENT: String = "#D71921"
+    var COLOR_ACCENT_TINT: String = "#28D71921"
     var COLOR_TEXT: String = "#FFFFFF"
     var COLOR_TEXT_SECONDARY: String = "#D0D0D0"
     var COLOR_TEXT_MUTED: String = "#999999"
+    var COLOR_HINT: String = "#737373"
+    var COLOR_DOT: String = "#1FFFFFFF"
 
     fun applySavedTheme(context: Context) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -79,41 +93,61 @@ object UiHelpers {
             isNothing && isDark -> {
                 COLOR_BG = "#000000"
                 COLOR_SURFACE = "#0A0A0A"
+                COLOR_SURFACE_ALT = "#161616"
                 COLOR_BORDER = "#262626"
+                COLOR_BORDER_STRONG = "#404040"
                 COLOR_ACCENT = "#D71921"
+                COLOR_ACCENT_TINT = "#2ED71921"
                 COLOR_TEXT = "#FFFFFF"
-                COLOR_TEXT_SECONDARY = "#D0D0D0"
+                COLOR_TEXT_SECONDARY = "#D4D4D4"
                 COLOR_TEXT_MUTED = "#999999"
+                COLOR_HINT = "#737373"
+                COLOR_DOT = "#21FFFFFF"
                 StreamSources.brandColorHex = "d71921"
             }
             isNothing && !isDark -> {
                 COLOR_BG = "#F4F4F4"
                 COLOR_SURFACE = "#FFFFFF"
+                COLOR_SURFACE_ALT = "#EAEAEA"
                 COLOR_BORDER = "#D4D4D4"
+                COLOR_BORDER_STRONG = "#A3A3A3"
                 COLOR_ACCENT = "#D71921"
+                COLOR_ACCENT_TINT = "#22D71921"
                 COLOR_TEXT = "#0A0A0A"
                 COLOR_TEXT_SECONDARY = "#2E2E2E"
                 COLOR_TEXT_MUTED = "#595959"
+                COLOR_HINT = "#737373"
+                COLOR_DOT = "#1E000000"
                 StreamSources.brandColorHex = "d71921"
             }
             !isNothing && isDark -> {
                 COLOR_BG = "#070709"
                 COLOR_SURFACE = "#111114"
+                COLOR_SURFACE_ALT = "#1A1A20"
                 COLOR_BORDER = "#27272A"
+                COLOR_BORDER_STRONG = "#3F3F46"
                 COLOR_ACCENT = "#E11D48"
+                COLOR_ACCENT_TINT = "#29E11D48"
                 COLOR_TEXT = "#F4F4F5"
                 COLOR_TEXT_SECONDARY = "#D4D4D8"
                 COLOR_TEXT_MUTED = "#A1A1AA"
+                COLOR_HINT = "#71717A"
+                COLOR_DOT = "#00000000"
                 StreamSources.brandColorHex = "e11d48"
             }
             else -> {
                 COLOR_BG = "#F8F8FA"
                 COLOR_SURFACE = "#FFFFFF"
+                COLOR_SURFACE_ALT = "#F1F1F4"
                 COLOR_BORDER = "#E4E4E7"
+                COLOR_BORDER_STRONG = "#D4D4D8"
                 COLOR_ACCENT = "#E11D48"
+                COLOR_ACCENT_TINT = "#1FE11D48"
                 COLOR_TEXT = "#09090B"
                 COLOR_TEXT_SECONDARY = "#27272A"
                 COLOR_TEXT_MUTED = "#52525B"
+                COLOR_HINT = "#71717A"
+                COLOR_DOT = "#00000000"
                 StreamSources.brandColorHex = "e11d48"
             }
         }
@@ -121,6 +155,108 @@ object UiHelpers {
 
     fun headingTypeface(): Typeface =
         if (IS_NOTHING_THEME) Typeface.MONOSPACE else Typeface.SANS_SERIF
+
+    fun cardRadiusDp(): Int = if (IS_NOTHING_THEME) 4 else 12
+    fun heroRadiusDp(): Int = if (IS_NOTHING_THEME) 6 else 16
+    fun btnRadiusDp(): Int = if (IS_NOTHING_THEME) 4 else 10
+    fun chipRadiusDp(): Int = if (IS_NOTHING_THEME) 4 else 18
+
+    fun formatHeading(title: String): String =
+        if (IS_NOTHING_THEME) title.uppercase(Locale.US) else title
+
+    fun dotGridBackground(context: Context): Drawable {
+        if (!IS_NOTHING_THEME) {
+            return ColorDrawable(Color.parseColor(COLOR_BG))
+        }
+        val spacing = dp(context, 18).coerceAtLeast(18)
+        val dotRadius = (context.resources.displayMetrics.density * 1.15f).coerceAtLeast(1.2f)
+        val tile = Bitmap.createBitmap(spacing, spacing, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(tile)
+        canvas.drawColor(Color.parseColor(COLOR_BG))
+        val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor(COLOR_DOT)
+            style = Paint.Style.FILL
+        }
+        val half = spacing / 2f
+        canvas.drawCircle(half, half, dotRadius, dotPaint)
+        val shader = BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+        val paint = Paint().apply { this.shader = shader }
+        return object : Drawable() {
+            override fun draw(c: Canvas) {
+                c.drawRect(bounds, paint)
+            }
+            override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+            override fun setColorFilter(cf: android.graphics.ColorFilter?) { paint.colorFilter = cf }
+            @Deprecated("Deprecated in Java")
+            override fun getOpacity(): Int = android.graphics.PixelFormat.OPAQUE
+        }
+    }
+
+    fun dottedDivider(context: Context): View = object : View(context) {
+        private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor(if (IS_NOTHING_THEME) COLOR_BORDER_STRONG else COLOR_BORDER)
+            style = Paint.Style.STROKE
+            strokeWidth = dp(context, 1).toFloat().coerceAtLeast(1f)
+            if (IS_NOTHING_THEME) {
+                pathEffect = DashPathEffect(floatArrayOf(dp(context, 3).toFloat(), dp(context, 4).toFloat()), 0f)
+            }
+        }
+        private val path = Path()
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            path.reset()
+            val y = height / 2f
+            path.moveTo(0f, y)
+            path.lineTo(width.toFloat(), y)
+            canvas.drawPath(path, linePaint)
+        }
+    }.apply {
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            dp(context, 1).coerceAtLeast(1)
+        )
+    }
+
+    fun brandLogoMark(context: Context, sizeDp: Int): View {
+        val sizePx = dp(context, sizeDp)
+        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor(COLOR_TEXT)
+            style = Paint.Style.STROKE
+            strokeWidth = context.resources.displayMetrics.density * (if (IS_NOTHING_THEME) 1.8f else 2f)
+            strokeCap = Paint.Cap.ROUND
+            if (IS_NOTHING_THEME) {
+                pathEffect = DashPathEffect(
+                    floatArrayOf(context.resources.displayMetrics.density * 1.6f, context.resources.displayMetrics.density * 2.8f),
+                    0f
+                )
+            }
+        }
+        val playPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor(COLOR_ACCENT)
+            style = Paint.Style.FILL
+        }
+        val triPath = Path()
+        return object : View(context) {
+            override fun onDraw(canvas: Canvas) {
+                super.onDraw(canvas)
+                val cx = width / 2f
+                val cy = height / 2f
+                val r = (minOf(width, height) / 2f) - ringPaint.strokeWidth
+                canvas.drawCircle(cx, cy, r, ringPaint)
+                triPath.reset()
+                val s = r * 0.44f
+                triPath.moveTo(cx - s * 0.62f, cy - s)
+                triPath.lineTo(cx + s * 1.05f, cy)
+                triPath.lineTo(cx - s * 0.62f, cy + s)
+                triPath.close()
+                canvas.drawPath(triPath, playPaint)
+            }
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(sizePx, sizePx).apply {
+                setMargins(0, 0, dp(context, 8), 0)
+            }
+        }
+    }
 
     fun dp(context: Context, value: Int): Int =
         TypedValue.applyDimension(
@@ -149,15 +285,16 @@ object UiHelpers {
         selected: Boolean,
         onClick: () -> Unit
     ): TextView = TextView(context).apply {
-        text = label
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        text = if (IS_NOTHING_THEME) label.uppercase(Locale.US) else label
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, if (IS_NOTHING_THEME) 11f else 12f)
         setTypeface(headingTypeface(), if (selected) Typeface.BOLD else Typeface.NORMAL)
+        letterSpacing = if (IS_NOTHING_THEME) 0.04f else 0f
         setTextColor(if (selected) Color.WHITE else Color.parseColor(COLOR_TEXT_SECONDARY))
         background = roundedBg(
             fillHex = if (selected) COLOR_ACCENT else COLOR_SURFACE,
-            radiusDp = if (IS_NOTHING_THEME) 4 else 8,
+            radiusDp = chipRadiusDp(),
             context = context,
-            strokeHex = if (selected) COLOR_ACCENT else COLOR_BORDER
+            strokeHex = if (selected) COLOR_ACCENT else if (IS_NOTHING_THEME) COLOR_BORDER_STRONG else COLOR_BORDER
         )
         setPadding(dp(context, 12), dp(context, 7), dp(context, 12), dp(context, 7))
         gravity = Gravity.CENTER
@@ -370,7 +507,7 @@ class MediaAdapter(
         }
 
         val frame = FrameLayout(ctx).apply {
-            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, 4, ctx, UiHelpers.COLOR_BORDER)
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, UiHelpers.cardRadiusDp(), ctx, UiHelpers.COLOR_BORDER)
             clipToOutline = true
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -388,13 +525,13 @@ class MediaAdapter(
 
         val badgeView = TextView(ctx).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-            setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
             setTextColor(Color.WHITE)
             background = UiHelpers.roundedBg(
-                if (UiHelpers.IS_NOTHING_THEME) "#CC000000" else "#CC070709",
-                if (UiHelpers.IS_NOTHING_THEME) 4 else 6,
+                if (UiHelpers.IS_NOTHING_THEME) "#D9000000" else "#CC070709",
+                UiHelpers.btnRadiusDp(),
                 ctx,
-                UiHelpers.COLOR_BORDER
+                if (UiHelpers.IS_NOTHING_THEME) "#40FFFFFF" else "#33FFFFFF"
             )
             setPadding(UiHelpers.dp(ctx, 6), UiHelpers.dp(ctx, 2), UiHelpers.dp(ctx, 6), UiHelpers.dp(ctx, 2))
             layoutParams = FrameLayout.LayoutParams(
@@ -412,7 +549,7 @@ class MediaAdapter(
         val titleView = TextView(ctx).apply {
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             setPadding(0, UiHelpers.dp(ctx, 6), 0, 0)
@@ -420,7 +557,8 @@ class MediaAdapter(
 
         val metaView = TextView(ctx).apply {
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT_MUTED))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            setTypeface(if (UiHelpers.IS_NOTHING_THEME) Typeface.MONOSPACE else Typeface.SANS_SERIF, Typeface.NORMAL)
             isSingleLine = true
             ellipsize = TextUtils.TruncateAt.END
             setPadding(0, UiHelpers.dp(ctx, 2), 0, 0)
@@ -581,11 +719,22 @@ class MainActivity : AppCompatActivity() {
         private const val TAB_ANIME = 3
         private const val TAB_SEARCH = 4
         private const val TAB_LIBRARY = 5
+        private const val STATE_ACTIVE_TAB = "active_tab"
+    }
+
+    private var currentTabId: Int = TAB_HOME
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(STATE_ACTIVE_TAB, currentTabId)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         UiHelpers.applySavedTheme(this)
+        setTheme(if (UiHelpers.IS_DARK_MODE) R.style.Theme_OpenMovies_Dark else R.style.Theme_OpenMovies_Light)
         super.onCreate(savedInstanceState)
+
+        currentTabId = savedInstanceState?.getInt(STATE_ACTIVE_TAB, TAB_HOME) ?: TAB_HOME
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.parseColor(UiHelpers.COLOR_BG)
@@ -601,7 +750,7 @@ class MainActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor(UiHelpers.COLOR_BG))
+            background = UiHelpers.dotGridBackground(this@MainActivity)
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -619,31 +768,34 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(Color.parseColor(UiHelpers.COLOR_BG))
-            setPadding(UiHelpers.dp(this@MainActivity, 16), UiHelpers.dp(this@MainActivity, 10), UiHelpers.dp(this@MainActivity, 16), UiHelpers.dp(this@MainActivity, 10))
+            setPadding(UiHelpers.dp(this@MainActivity, 14), UiHelpers.dp(this@MainActivity, 10), UiHelpers.dp(this@MainActivity, 14), UiHelpers.dp(this@MainActivity, 10))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
         }
         val brandText = TextView(this).apply {
-            text = "OPEN MOVIES"
+            text = if (UiHelpers.IS_NOTHING_THEME) "OPEN MOVIES" else "Open Movies"
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
             setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
-            letterSpacing = if (UiHelpers.IS_NOTHING_THEME) 0.06f else 0.01f
+            letterSpacing = if (UiHelpers.IS_NOTHING_THEME) 0.08f else 0.0f
+            isSingleLine = true
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         val themeSwitch = TextView(this).apply {
             val nothingOn = UiHelpers.IS_NOTHING_THEME
             text = if (nothingOn) "● NOTHING" else "○ CLASSIC"
             setTextColor(Color.parseColor(if (nothingOn) UiHelpers.COLOR_TEXT else UiHelpers.COLOR_TEXT_SECONDARY))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
-            setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+            letterSpacing = if (nothingOn) 0.06f else 0.01f
+            isSingleLine = true
             background = UiHelpers.roundedBg(
                 fillHex = UiHelpers.COLOR_SURFACE,
-                radiusDp = if (nothingOn) 4 else 12,
+                radiusDp = UiHelpers.btnRadiusDp(),
                 context = this@MainActivity,
-                strokeHex = if (nothingOn) UiHelpers.COLOR_ACCENT else UiHelpers.COLOR_BORDER
+                strokeHex = if (nothingOn) UiHelpers.COLOR_ACCENT else UiHelpers.COLOR_BORDER_STRONG
             )
             setPadding(UiHelpers.dp(this@MainActivity, 9), UiHelpers.dp(this@MainActivity, 6), UiHelpers.dp(this@MainActivity, 9), UiHelpers.dp(this@MainActivity, 6))
             layoutParams = LinearLayout.LayoutParams(
@@ -657,22 +809,25 @@ class MainActivity : AppCompatActivity() {
         }
         val modeSwitch = TextView(this).apply {
             val darkOn = UiHelpers.IS_DARK_MODE
-            text = if (darkOn) "☀ LIGHT" else "☾ DARK"
-            setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT_SECONDARY))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
-            setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+            text = if (darkOn) "☀" else "☾"
+            contentDescription = if (darkOn) "Switch to Light mode" else "Switch to Dark mode"
+            setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            gravity = Gravity.CENTER
             background = UiHelpers.roundedBg(
                 fillHex = UiHelpers.COLOR_SURFACE,
-                radiusDp = if (UiHelpers.IS_NOTHING_THEME) 4 else 12,
+                radiusDp = UiHelpers.btnRadiusDp(),
                 context = this@MainActivity,
-                strokeHex = UiHelpers.COLOR_BORDER
+                strokeHex = if (UiHelpers.IS_NOTHING_THEME) UiHelpers.COLOR_BORDER_STRONG else UiHelpers.COLOR_BORDER
             )
-            setPadding(UiHelpers.dp(this@MainActivity, 9), UiHelpers.dp(this@MainActivity, 6), UiHelpers.dp(this@MainActivity, 9), UiHelpers.dp(this@MainActivity, 6))
+            val sizePx = UiHelpers.dp(this@MainActivity, 30)
+            layoutParams = LinearLayout.LayoutParams(sizePx, sizePx)
             setOnClickListener {
                 UiHelpers.toggleMode(this@MainActivity)
                 recreate()
             }
         }
+        header.addView(UiHelpers.brandLogoMark(this, 24))
         header.addView(brandText)
         header.addView(themeSwitch)
         header.addView(modeSwitch)
@@ -698,12 +853,15 @@ class MainActivity : AppCompatActivity() {
         contentHost.addView(libraryScroll)
 
         bottomNav = BottomNavigationView(this).apply {
-            setBackgroundColor(Color.parseColor("#0B0B0F"))
-            itemIconTintList = ColorStateList(
+            elevation = 0f
+            setBackgroundColor(Color.parseColor(UiHelpers.COLOR_BG))
+            val navTint = ColorStateList(
                 arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                intArrayOf(Color.parseColor(UiHelpers.COLOR_ACCENT), Color.parseColor("#999999"))
+                intArrayOf(Color.parseColor(UiHelpers.COLOR_ACCENT), Color.parseColor(UiHelpers.COLOR_TEXT_MUTED))
             )
-            itemTextColor = itemIconTintList
+            itemIconTintList = navTint
+            itemTextColor = navTint
+            itemActiveIndicatorColor = ColorStateList.valueOf(Color.parseColor(UiHelpers.COLOR_ACCENT_TINT))
             labelVisibilityMode = NavigationBarView.LABEL_VISIBILITY_LABELED
             menu.add(0, TAB_HOME, 0, "Home").setIcon(R.drawable.ic_nav_home)
             menu.add(0, TAB_DISCOVER, 1, "Discover").setIcon(R.drawable.ic_nav_discover)
@@ -714,6 +872,7 @@ class MainActivity : AppCompatActivity() {
                 showTab(item.itemId)
                 true
             }
+            selectedItemId = currentTabId
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -721,11 +880,13 @@ class MainActivity : AppCompatActivity() {
         }
 
         root.addView(header)
+        root.addView(UiHelpers.dottedDivider(this))
         root.addView(contentHost)
+        root.addView(UiHelpers.dottedDivider(this))
         root.addView(bottomNav)
         setContentView(root)
 
-        showTab(TAB_HOME)
+        showTab(currentTabId)
         loadHomeData(forceRefresh = false)
         loadDiscoverData(forceRefresh = false)
         loadAnimeData(forceRefresh = false)
@@ -737,6 +898,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showTab(tabId: Int) {
+        currentTabId = tabId
         homeSwipe.visibility = if (tabId == TAB_HOME) View.VISIBLE else View.GONE
         discoverRoot.visibility = if (tabId == TAB_DISCOVER) View.VISIBLE else View.GONE
         animeRoot.visibility = if (tabId == TAB_ANIME) View.VISIBLE else View.GONE
@@ -778,7 +940,12 @@ class MainActivity : AppCompatActivity() {
             ).apply {
                 setMargins(UiHelpers.dp(this@MainActivity, 14), UiHelpers.dp(this@MainActivity, 8), UiHelpers.dp(this@MainActivity, 14), UiHelpers.dp(this@MainActivity, 18))
             }
-            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, 14, this@MainActivity, UiHelpers.COLOR_BORDER)
+            background = UiHelpers.roundedBg(
+                UiHelpers.COLOR_SURFACE,
+                UiHelpers.heroRadiusDp(),
+                this@MainActivity,
+                if (UiHelpers.IS_NOTHING_THEME) UiHelpers.COLOR_BORDER_STRONG else UiHelpers.COLOR_BORDER
+            )
             clipToOutline = true
         }
 
@@ -817,14 +984,15 @@ class MainActivity : AppCompatActivity() {
         }
         heroTitle = TextView(this).apply {
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
-            setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (UiHelpers.IS_NOTHING_THEME) 20.5f else 22f)
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+            letterSpacing = if (UiHelpers.IS_NOTHING_THEME) 0.04f else 0f
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             setPadding(0, UiHelpers.dp(this@MainActivity, 4), 0, UiHelpers.dp(this@MainActivity, 4))
         }
         heroSynopsis = TextView(this).apply {
-            setTextColor(Color.parseColor("#D0D0D0"))
+            setTextColor(Color.parseColor("#D4D4D8"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
@@ -835,11 +1003,12 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, UiHelpers.dp(this@MainActivity, 12), 0, 0)
         }
         val watchBtn = Button(this).apply {
-            text = "▶ Watch Now"
+            text = if (UiHelpers.IS_NOTHING_THEME) "▶ WATCH NOW" else "▶ Watch Now"
             isAllCaps = false
             setTextColor(Color.WHITE)
-            textSize = 13f
-            background = UiHelpers.roundedBg(UiHelpers.COLOR_ACCENT, 4, this@MainActivity)
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+            textSize = if (UiHelpers.IS_NOTHING_THEME) 12f else 13f
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_ACCENT, UiHelpers.btnRadiusDp(), this@MainActivity)
             setPadding(UiHelpers.dp(this@MainActivity, 18), 0, UiHelpers.dp(this@MainActivity, 18), 0)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiHelpers.dp(this@MainActivity, 40)).apply {
                 setMargins(0, 0, UiHelpers.dp(this@MainActivity, 10), 0)
@@ -847,11 +1016,12 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { openPlayer(heroItem) }
         }
         heroSaveBtn = Button(this).apply {
-            text = "+ Watchlist"
+            text = if (UiHelpers.IS_NOTHING_THEME) "+ WATCHLIST" else "+ Watchlist"
             isAllCaps = false
-            setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
-            textSize = 13f
-            background = UiHelpers.roundedBg("#B3111114", 8, this@MainActivity, "#52525B")
+            setTextColor(Color.WHITE)
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+            textSize = if (UiHelpers.IS_NOTHING_THEME) 12f else 13f
+            background = UiHelpers.roundedBg("#CC0A0A0A", UiHelpers.btnRadiusDp(), this@MainActivity, "#66FFFFFF")
             setPadding(UiHelpers.dp(this@MainActivity, 14), 0, UiHelpers.dp(this@MainActivity, 14), 0)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiHelpers.dp(this@MainActivity, 40))
             setOnClickListener {
@@ -1009,10 +1179,23 @@ class MainActivity : AppCompatActivity() {
             setPadding(UiHelpers.dp(this@MainActivity, 14), 0, 0, UiHelpers.dp(this@MainActivity, 18))
         }
         val heading = TextView(this).apply {
-            text = title
+            if (UiHelpers.IS_NOTHING_THEME) {
+                val label = "●  \${title.uppercase(Locale.US)}"
+                text = android.text.SpannableString(label).apply {
+                    setSpan(
+                        android.text.style.ForegroundColorSpan(Color.parseColor(UiHelpers.COLOR_ACCENT)),
+                        0,
+                        1,
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                    )
+                }
+            } else {
+                text = title
+            }
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16.5f)
-            setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (UiHelpers.IS_NOTHING_THEME) 12.5f else 16.5f)
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+            letterSpacing = if (UiHelpers.IS_NOTHING_THEME) 0.1f else 0f
             setPadding(0, 0, UiHelpers.dp(this@MainActivity, 14), UiHelpers.dp(this@MainActivity, 10))
         }
         val rv = RecyclerView(this).apply {
@@ -1038,7 +1221,7 @@ class MainActivity : AppCompatActivity() {
         heroMeta.text = parts.joinToString(" · ")
         heroSynopsis.text = item.synopsis ?: "Stream ad-free across 7 servers or download directly to your phone."
         val saved = userStore.isSaved(item.imdbId)
-        heroSaveBtn.text = if (saved) "✓ Saved" else "+ Watchlist"
+        heroSaveBtn.text = UiHelpers.formatHeading(if (saved) "✓ Saved" else "+ Watchlist")
         val fallback = "https://images.metahub.space/background/medium/\${item.imdbId}/img"
         posterLoader.load(item.backdropUrl ?: item.posterUrl, fallback, heroBackdrop)
     }
@@ -1277,13 +1460,13 @@ class MainActivity : AppCompatActivity() {
         }
         searchInput = EditText(this).apply {
             hint = "Search movies, TV shows, or anime..."
-            setHintTextColor(Color.parseColor("#7A7A7A"))
+            setHintTextColor(Color.parseColor(UiHelpers.COLOR_HINT))
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             isSingleLine = true
             imeOptions = EditorInfo.IME_ACTION_SEARCH
             inputType = InputType.TYPE_CLASS_TEXT
-            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, 4, this@MainActivity, UiHelpers.COLOR_BORDER)
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, UiHelpers.btnRadiusDp(), this@MainActivity, UiHelpers.COLOR_BORDER)
             setPadding(UiHelpers.dp(this@MainActivity, 12), UiHelpers.dp(this@MainActivity, 10), UiHelpers.dp(this@MainActivity, 12), UiHelpers.dp(this@MainActivity, 10))
             layoutParams = LinearLayout.LayoutParams(0, UiHelpers.dp(this@MainActivity, 44), 1f).apply {
                 setMargins(0, 0, UiHelpers.dp(this@MainActivity, 8), 0)
@@ -1296,11 +1479,12 @@ class MainActivity : AppCompatActivity() {
             }
         }
         val searchBtn = Button(this).apply {
-            text = "Search"
+            text = UiHelpers.formatHeading("Search")
             isAllCaps = false
             setTextColor(Color.WHITE)
-            textSize = 13f
-            background = UiHelpers.roundedBg(UiHelpers.COLOR_ACCENT, 10, this@MainActivity)
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+            textSize = if (UiHelpers.IS_NOTHING_THEME) 12f else 13f
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_ACCENT, UiHelpers.btnRadiusDp(), this@MainActivity)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiHelpers.dp(this@MainActivity, 44))
             setOnClickListener { performSearch() }
         }
@@ -1315,22 +1499,23 @@ class MainActivity : AppCompatActivity() {
         }
         directIdInput = EditText(this).apply {
             hint = "Direct ID: tt1375666, al-21, or tmdb:27205"
-            setHintTextColor(Color.parseColor("#7A7A7A"))
+            setHintTextColor(Color.parseColor(UiHelpers.COLOR_HINT))
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             isSingleLine = true
-            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, 4, this@MainActivity, UiHelpers.COLOR_BORDER)
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, UiHelpers.btnRadiusDp(), this@MainActivity, UiHelpers.COLOR_BORDER)
             setPadding(UiHelpers.dp(this@MainActivity, 10), UiHelpers.dp(this@MainActivity, 8), UiHelpers.dp(this@MainActivity, 10), UiHelpers.dp(this@MainActivity, 8))
             layoutParams = LinearLayout.LayoutParams(0, UiHelpers.dp(this@MainActivity, 38), 1f).apply {
                 setMargins(0, 0, UiHelpers.dp(this@MainActivity, 8), 0)
             }
         }
         val openIdBtn = Button(this).apply {
-            text = "Stream ID"
+            text = UiHelpers.formatHeading("Stream ID")
             isAllCaps = false
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
-            textSize = 12f
-            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, 4, this@MainActivity, UiHelpers.COLOR_BORDER)
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+            textSize = if (UiHelpers.IS_NOTHING_THEME) 11f else 12f
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, UiHelpers.btnRadiusDp(), this@MainActivity, UiHelpers.COLOR_BORDER)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiHelpers.dp(this@MainActivity, 38))
             setOnClickListener { launchDirectId() }
         }
@@ -1420,7 +1605,7 @@ class MainActivity : AppCompatActivity() {
         // Device Downloads Card
         val dlCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, 6, this@MainActivity, UiHelpers.COLOR_BORDER)
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, UiHelpers.cardRadiusDp(), this@MainActivity, UiHelpers.COLOR_BORDER)
             setPadding(UiHelpers.dp(this@MainActivity, 14), UiHelpers.dp(this@MainActivity, 14), UiHelpers.dp(this@MainActivity, 14), UiHelpers.dp(this@MainActivity, 14))
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                 setMargins(0, 0, 0, UiHelpers.dp(this@MainActivity, 16))
@@ -1431,16 +1616,18 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val dlTitle = TextView(this).apply {
-            text = "Device Downloads"
+            text = UiHelpers.formatHeading("Device Downloads")
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
-            setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (UiHelpers.IS_NOTHING_THEME) 13.5f else 15.5f)
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+            letterSpacing = if (UiHelpers.IS_NOTHING_THEME) 0.08f else 0f
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         val openSysDl = TextView(this).apply {
             text = "Open Files App →"
-            setTextColor(Color.parseColor("#FB7185"))
+            setTextColor(Color.parseColor(UiHelpers.COLOR_ACCENT))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
             setOnClickListener {
                 runCatching { startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) }
             }
@@ -1471,14 +1658,15 @@ class MainActivity : AppCompatActivity() {
         // Cache & Ad-Blocker Stats Card
         val statsCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, 6, this@MainActivity, UiHelpers.COLOR_BORDER)
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, UiHelpers.cardRadiusDp(), this@MainActivity, UiHelpers.COLOR_BORDER)
             setPadding(UiHelpers.dp(this@MainActivity, 14), UiHelpers.dp(this@MainActivity, 14), UiHelpers.dp(this@MainActivity, 14), UiHelpers.dp(this@MainActivity, 14))
         }
         val statsTitle = TextView(this).apply {
-            text = "On-Device Cache & Ad Blocker"
+            text = UiHelpers.formatHeading("On-Device Cache & Ad Blocker")
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (UiHelpers.IS_NOTHING_THEME) 13f else 15f)
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+            letterSpacing = if (UiHelpers.IS_NOTHING_THEME) 0.08f else 0f
         }
         libraryStatsText = TextView(this).apply {
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT_MUTED))
@@ -1491,7 +1679,7 @@ class MainActivity : AppCompatActivity() {
             isAllCaps = false
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
             textSize = 12f
-            background = UiHelpers.roundedBg(UiHelpers.COLOR_BG, 4, this@MainActivity, UiHelpers.COLOR_BORDER)
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_BG, UiHelpers.btnRadiusDp(), this@MainActivity, UiHelpers.COLOR_BORDER)
             setPadding(UiHelpers.dp(this@MainActivity, 12), 0, UiHelpers.dp(this@MainActivity, 12), 0)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiHelpers.dp(this@MainActivity, 38)).apply {
                 setMargins(0, 0, UiHelpers.dp(this@MainActivity, 8), 0)
@@ -1593,15 +1781,15 @@ class MainActivity : AppCompatActivity() {
                 })
                 infoCol.addView(TextView(this).apply {
                     text = rec.statusText
-                    setTextColor(Color.parseColor(if (rec.isSuccessful) "#FFFFFF" else UiHelpers.COLOR_TEXT_MUTED))
+                    setTextColor(Color.parseColor(if (rec.isSuccessful) UiHelpers.COLOR_TEXT else UiHelpers.COLOR_TEXT_MUTED))
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
                 })
                 row.addView(infoCol)
                 row.addView(TextView(this).apply {
                     text = if (rec.isSuccessful) "Open" else "Status"
-                    setTextColor(Color.parseColor("#FB7185"))
+                    setTextColor(Color.parseColor(UiHelpers.COLOR_ACCENT))
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-                    setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+                    setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
                 })
                 libraryDownloadsList.addView(row)
             }
@@ -1699,6 +1887,7 @@ class PlayerActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         UiHelpers.applySavedTheme(this)
+        setTheme(if (UiHelpers.IS_DARK_MODE) R.style.Theme_OpenMovies_Dark else R.style.Theme_OpenMovies_Light)
         super.onCreate(savedInstanceState)
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -1724,7 +1913,7 @@ class PlayerActivity : AppCompatActivity() {
         }
 
         rootContainer = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor(UiHelpers.COLOR_BG))
+            background = UiHelpers.dotGridBackground(this@PlayerActivity)
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -1765,7 +1954,8 @@ class PlayerActivity : AppCompatActivity() {
             text = item.title
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+            letterSpacing = if (UiHelpers.IS_NOTHING_THEME) 0.03f else 0f
             isSingleLine = true
             ellipsize = TextUtils.TruncateAt.END
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -1773,6 +1963,7 @@ class PlayerActivity : AppCompatActivity() {
         saveBtn = Button(this).apply {
             isAllCaps = false
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
             textSize = 11.5f
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiHelpers.dp(this@PlayerActivity, 36)).apply {
                 setMargins(UiHelpers.dp(this@PlayerActivity, 6), 0, 0, 0)
@@ -1786,8 +1977,9 @@ class PlayerActivity : AppCompatActivity() {
             text = "Download"
             isAllCaps = false
             setTextColor(Color.WHITE)
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
             textSize = 11.5f
-            background = UiHelpers.roundedBg(UiHelpers.COLOR_ACCENT, 4, this@PlayerActivity)
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_ACCENT, UiHelpers.btnRadiusDp(), this@PlayerActivity)
             setPadding(UiHelpers.dp(this@PlayerActivity, 10), 0, UiHelpers.dp(this@PlayerActivity, 10), 0)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiHelpers.dp(this@PlayerActivity, 36)).apply {
                 setMargins(UiHelpers.dp(this@PlayerActivity, 6), 0, 0, 0)
@@ -1799,6 +1991,7 @@ class PlayerActivity : AppCompatActivity() {
         topBar.addView(saveBtn)
         topBar.addView(downloadBtn)
         mainCol.addView(topBar)
+        mainCol.addView(UiHelpers.dottedDivider(this))
 
         // 16:9 Player Frame
         val playerHeight = ((resources.displayMetrics.widthPixels) * 9f / 16f).toInt().coerceAtLeast(UiHelpers.dp(this, 210))
@@ -1861,17 +2054,18 @@ class PlayerActivity : AppCompatActivity() {
             setPadding(0, 0, 0, UiHelpers.dp(this@PlayerActivity, 8))
         }
         serverHeader.addView(TextView(this).apply {
-            text = "Stream Servers (Popup-Blocked)"
+            text = UiHelpers.formatHeading("Stream Servers (Popup-Blocked)")
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
-            setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (UiHelpers.IS_NOTHING_THEME) 12f else 13.5f)
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+            letterSpacing = if (UiHelpers.IS_NOTHING_THEME) 0.06f else 0f
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         })
         serverHeader.addView(TextView(this).apply {
-            text = "Reload"
-            setTextColor(Color.parseColor("#FB7185"))
+            text = UiHelpers.formatHeading("Reload")
+            setTextColor(Color.parseColor(UiHelpers.COLOR_ACCENT))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
             setPadding(UiHelpers.dp(this@PlayerActivity, 10), UiHelpers.dp(this@PlayerActivity, 4), UiHelpers.dp(this@PlayerActivity, 4), UiHelpers.dp(this@PlayerActivity, 4))
             setOnClickListener { loadCurrentStream() }
         })
@@ -1885,7 +2079,7 @@ class PlayerActivity : AppCompatActivity() {
         })
 
         shieldStatusView = TextView(this).apply {
-            setTextColor(Color.parseColor("#FFFFFF"))
+            setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT_SECONDARY))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             setPadding(0, 0, 0, UiHelpers.dp(this@PlayerActivity, 12))
         }
@@ -1898,10 +2092,10 @@ class PlayerActivity : AppCompatActivity() {
         belowCol.addView(episodeControlsContainer)
 
         detailsView = TextView(this).apply {
-            setTextColor(Color.parseColor("#D0D0D0"))
+            setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT_SECONDARY))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setLineSpacing(UiHelpers.dp(this@PlayerActivity, 4).toFloat(), 1f)
-            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, 6, this@PlayerActivity, UiHelpers.COLOR_BORDER)
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, UiHelpers.cardRadiusDp(), this@PlayerActivity, UiHelpers.COLOR_BORDER)
             setPadding(UiHelpers.dp(this@PlayerActivity, 14), UiHelpers.dp(this@PlayerActivity, 14), UiHelpers.dp(this@PlayerActivity, 14), UiHelpers.dp(this@PlayerActivity, 14))
         }
         belowCol.addView(detailsView)
@@ -1925,10 +2119,10 @@ class PlayerActivity : AppCompatActivity() {
         val saved = userStore.isSaved(item.imdbId)
         saveBtn.text = if (saved) "✓ Saved" else "+ Save"
         saveBtn.background = UiHelpers.roundedBg(
-            if (saved) "#1F2937" else UiHelpers.COLOR_SURFACE,
-            8,
+            if (saved) UiHelpers.COLOR_SURFACE_ALT else UiHelpers.COLOR_SURFACE,
+            UiHelpers.btnRadiusDp(),
             this,
-            UiHelpers.COLOR_BORDER
+            if (saved) UiHelpers.COLOR_ACCENT else UiHelpers.COLOR_BORDER
         )
     }
 
@@ -2137,15 +2331,15 @@ class PlayerActivity : AppCompatActivity() {
         playerPlaceholder.removeAllViews()
 
         playerPlaceholder.addView(TextView(this).apply {
-            text = "TMDB ID needed for this server"
-            setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
+            text = UiHelpers.formatHeading("TMDB ID needed for this server")
+            setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
             gravity = Gravity.CENTER
         })
         playerPlaceholder.addView(TextView(this).apply {
             text = "Switch to Server 7 · MultiEmbed (uses IMDb ID directly) or enter a TMDB ID below."
-            setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT_MUTED))
+            setTextColor(Color.parseColor("#B4B4B8"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             gravity = Gravity.CENTER
             setPadding(0, UiHelpers.dp(this@PlayerActivity, 6), 0, UiHelpers.dp(this@PlayerActivity, 12))
@@ -2154,10 +2348,10 @@ class PlayerActivity : AppCompatActivity() {
         val switchBtn = Button(this).apply {
             text = "Switch to Server 7 · MultiEmbed"
             isAllCaps = false
-            typeface = Typeface.MONOSPACE
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
             setTextColor(Color.WHITE)
             textSize = 12f
-            background = UiHelpers.roundedBg(UiHelpers.COLOR_ACCENT, 4, this@PlayerActivity)
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_ACCENT, UiHelpers.btnRadiusDp(), this@PlayerActivity)
             setPadding(UiHelpers.dp(this@PlayerActivity, 14), 0, UiHelpers.dp(this@PlayerActivity, 14), 0)
             setOnClickListener {
                 activeServerId = if (item.mediaType == "tv") "multiembed-tv" else "multiembed-movie"
@@ -2174,22 +2368,23 @@ class PlayerActivity : AppCompatActivity() {
         }
         val tmdbInput = EditText(this).apply {
             hint = "TMDB ID (e.g. 27205)"
-            setHintTextColor(Color.parseColor("#7A7A7A"))
-            setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
+            setHintTextColor(Color.parseColor("#8A8A8E"))
+            setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             inputType = InputType.TYPE_CLASS_NUMBER
-            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, 4, this@PlayerActivity, UiHelpers.COLOR_BORDER)
+            background = UiHelpers.roundedBg("#18181B", UiHelpers.btnRadiusDp(), this@PlayerActivity, "#3F3F46")
             setPadding(UiHelpers.dp(this@PlayerActivity, 10), UiHelpers.dp(this@PlayerActivity, 6), UiHelpers.dp(this@PlayerActivity, 10), UiHelpers.dp(this@PlayerActivity, 6))
             layoutParams = LinearLayout.LayoutParams(UiHelpers.dp(this@PlayerActivity, 150), UiHelpers.dp(this@PlayerActivity, 36)).apply {
                 setMargins(0, 0, UiHelpers.dp(this@PlayerActivity, 8), 0)
             }
         }
         val applyBtn = Button(this).apply {
-            text = "Load"
+            text = UiHelpers.formatHeading("Load")
             isAllCaps = false
-            setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
+            setTextColor(Color.WHITE)
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
             textSize = 12f
-            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, 4, this@PlayerActivity, UiHelpers.COLOR_BORDER)
+            background = UiHelpers.roundedBg("#18181B", UiHelpers.btnRadiusDp(), this@PlayerActivity, "#3F3F46")
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiHelpers.dp(this@PlayerActivity, 36))
             setOnClickListener {
                 val tid = tmdbInput.text?.toString()?.filter { it.isDigit() }.orEmpty()
@@ -2219,7 +2414,7 @@ class PlayerActivity : AppCompatActivity() {
             text = "Download on Device — \${item.title}"
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16.5f)
-            setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
         })
         box.addView(TextView(this).apply {
             text = "All mirror requests & downloads run directly from your phone with ad/popup blocking active."
@@ -2234,8 +2429,9 @@ class PlayerActivity : AppCompatActivity() {
                 text = "Open Streamrip Mirrors (Ad-Blocked In-App)"
                 isAllCaps = false
                 setTextColor(Color.WHITE)
+                setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
                 textSize = 13f
-                background = UiHelpers.roundedBg(UiHelpers.COLOR_ACCENT, 10, this@PlayerActivity)
+                background = UiHelpers.roundedBg(UiHelpers.COLOR_ACCENT, UiHelpers.btnRadiusDp(), this@PlayerActivity)
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, UiHelpers.dp(this@PlayerActivity, 44)).apply {
                     setMargins(0, 0, 0, UiHelpers.dp(this@PlayerActivity, 10))
                 }
@@ -2274,7 +2470,7 @@ class PlayerActivity : AppCompatActivity() {
             }
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
             setPadding(0, UiHelpers.dp(this@PlayerActivity, 4), 0, UiHelpers.dp(this@PlayerActivity, 8))
         })
 
@@ -2284,7 +2480,7 @@ class PlayerActivity : AppCompatActivity() {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                background = UiHelpers.roundedBg(UiHelpers.COLOR_BG, 4, this@PlayerActivity, UiHelpers.COLOR_BORDER)
+                background = UiHelpers.roundedBg(UiHelpers.COLOR_BG, UiHelpers.btnRadiusDp(), this@PlayerActivity, UiHelpers.COLOR_BORDER)
                 setPadding(UiHelpers.dp(this@PlayerActivity, 10), UiHelpers.dp(this@PlayerActivity, 8), UiHelpers.dp(this@PlayerActivity, 10), UiHelpers.dp(this@PlayerActivity, 8))
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                     setMargins(0, 0, 0, UiHelpers.dp(this@PlayerActivity, 6))
@@ -2292,7 +2488,7 @@ class PlayerActivity : AppCompatActivity() {
             }
             row.addView(TextView(this).apply {
                 text = "[\$cleanExt] \${mediaUrl.take(48)}..."
-                setTextColor(Color.parseColor("#D0D0D0"))
+                setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT_SECONDARY))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
                 isSingleLine = true
                 ellipsize = TextUtils.TruncateAt.MIDDLE
@@ -2302,8 +2498,9 @@ class PlayerActivity : AppCompatActivity() {
                 text = if (isHls) "Open / Copy" else "Download"
                 isAllCaps = false
                 setTextColor(Color.WHITE)
+                setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
                 textSize = 11f
-                background = UiHelpers.roundedBg(UiHelpers.COLOR_ACCENT, 6, this@PlayerActivity)
+                background = UiHelpers.roundedBg(UiHelpers.COLOR_ACCENT, UiHelpers.btnRadiusDp(), this@PlayerActivity)
                 setPadding(UiHelpers.dp(this@PlayerActivity, 10), 0, UiHelpers.dp(this@PlayerActivity, 10), 0)
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiHelpers.dp(this@PlayerActivity, 32))
                 setOnClickListener {
@@ -2349,7 +2546,7 @@ class PlayerActivity : AppCompatActivity() {
             text = "\$sheetTitle · Ad-Blocked"
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         })
         header.addView(Button(this).apply {
