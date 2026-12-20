@@ -1,3 +1,6 @@
+import java.net.HttpURLConnection
+import java.net.URL
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -69,10 +72,10 @@ val fetchDotoFont = tasks.register("fetchDotoFont") {
         if (!targetFile.exists() || targetFile.length() < 10_000L) {
             try {
                 targetFile.parentFile.mkdirs()
-                val fontUrl = java.net.URL(
+                val fontUrl = URL(
                     "https://raw.githubusercontent.com/google/fonts/main/ofl/doto/Doto%5BROND%2Cwght%5D.ttf"
                 )
-                val conn = fontUrl.openConnection() as java.net.HttpURLConnection
+                val conn = fontUrl.openConnection() as HttpURLConnection
                 conn.connectTimeout = 8000
                 conn.readTimeout = 15000
                 conn.instanceFollowRedirects = true
