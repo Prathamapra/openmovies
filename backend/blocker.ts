@@ -7,6 +7,15 @@ export const EMBED_DOMAINS = [
   '2embed.cc',
   '2embed.skin',
   '2embed.top',
+  '2embed.org',
+  '2embed.to',
+  '2embed.stream',
+  'streamsrcs.2embed.cc',
+  'videm.buzz',
+  'vidcore.net',
+  'vidcore.io',
+  'player4u.xyz',
+  'wishfast.top',
   'vidsrc.mov',
   'vidsrc.buzz',
   'vidsrc.to',
@@ -123,6 +132,11 @@ export const AD_BLOCK_DOMAINS = [
   'connect.facebook.net',
   'bat.bing.com',
   'pixel.advertising.com',
+  'tagivi.com',
+  'adplox.com',
+  'unfortunatelyejectinflected.com',
+  'lahochat.com',
+  'umami.vidcore.net',
 ];
 
 export function buildPopupGuardScriptBody(isUserscript: boolean): string {
@@ -533,7 +547,7 @@ function buildExtensionPopupHtml(): string {
   <body>
     <span class="badge">Active on all servers</span>
     <h1>Open Movies Blocker</h1>
-    <p>Blocking popups, popunders, and ad trackers across Vidrift, ApiPlayer, 2Embed, VidSrc, 111Movies, and MultiEmbed without iframe sandboxing.</p>
+    <p>Blocking popups, popunders, and ad trackers across Vidrift, ApiPlayer, 111Movies, VidSrc, 2Embed, and MultiEmbed without iframe sandboxing.</p>
   </body>
 </html>
 `;

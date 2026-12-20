@@ -5,18 +5,25 @@ import android.app.Dialog
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.Message
 import android.text.InputType
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.webkit.CookieManager
+import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -55,15 +62,22 @@ class PlayerActivity : AppCompatActivity() {
     private var activeEpisode: Int = 1
     private var animeDub: Boolean = false
     private var currentEmbedUrl: String? = null
+    private var webViewCrashed: Boolean = false
+    private val popupHandler = Handler(Looper.getMainLooper())
 
     private val detectedMediaStreams: MutableSet<String> =
         Collections.synchronizedSet(LinkedHashSet<String>())
 
     private lateinit var rootContainer: FrameLayout
+    private lateinit var topBar: LinearLayout
+    private lateinit var topDivider: View
+    private lateinit var playerBox: FrameLayout
+    private lateinit var belowScroll: ScrollView
     private lateinit var webView: WebView
     private lateinit var playerPlaceholder: LinearLayout
     private lateinit var playerProgress: ProgressBar
     private lateinit var topTitleView: TextView
+    private lateinit var fullscreenBtn: Button
     private lateinit var saveBtn: Button
     private lateinit var downloadBtn: Button
     private lateinit var serverStrip: LinearLayout
@@ -71,15 +85,21 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var detailsView: TextView
     private lateinit var shieldStatusView: TextView
 
+    private var playerHeightNormal: Int = 0
+    private var isInlineFullscreen: Boolean = false
     private var fullscreenContainer: FrameLayout? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         UiHelpers.applySavedTheme(this)
+        UiHelpers.initFonts(this) {
+            UiHelpers.refreshDotHeadings(window.decorView)
+        }
         setTheme(if (UiHelpers.IS_DARK_MODE) R.style.Theme_OpenMovies_Dark else R.style.Theme_OpenMovies_Light)
         super.onCreate(savedInstanceState)
 
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.parseColor(UiHelpers.COLOR_BG)
         window.navigationBarColor = Color.parseColor(UiHelpers.COLOR_BG)
@@ -93,8 +113,8 @@ class PlayerActivity : AppCompatActivity() {
 
         val rawJson = intent.getStringExtra("media_json")
         item = runCatching {
-            if (!rawJson.isNullOrBlank()) MediaItem.fromJson(JSONObject(rawJson)) else CuratedCatalog.HERO_MOVIE
-        }.getOrDefault(CuratedCatalog.HERO_MOVIE)
+            if (!rawJson.isNullOrBlank()) MediaItem.fromJson(JSONObject(rawJson)) else CuratedCatalog.SEED_MOVIES.first()
+        }.getOrDefault(CuratedCatalog.SEED_MOVIES.first())
 
         activeServerId = when (item.mediaType) {
             "anime" -> StreamSources.ANIME_SERVERS.first().id
@@ -110,9 +130,11 @@ class PlayerActivity : AppCompatActivity() {
             )
         }
         ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            insets
+            WindowInsetsCompat.CONSUMED
         }
 
         val mainCol = LinearLayout(this).apply {
@@ -124,7 +146,7 @@ class PlayerActivity : AppCompatActivity() {
         }
 
         // Top Bar
-        val topBar = LinearLayout(this).apply {
+        topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(UiHelpers.dp(this@PlayerActivity, 10), UiHelpers.dp(this@PlayerActivity, 8), UiHelpers.dp(this@PlayerActivity, 10), UiHelpers.dp(this@PlayerActivity, 8))
@@ -132,9 +154,10 @@ class PlayerActivity : AppCompatActivity() {
         val backBtn = Button(this).apply {
             text = "← Back"
             isAllCaps = false
+            isFocusable = true
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
             textSize = 12f
-            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, 4, this@PlayerActivity, UiHelpers.COLOR_BORDER)
+            background = UiHelpers.focusableBg(UiHelpers.COLOR_SURFACE, 4, this@PlayerActivity, UiHelpers.COLOR_BORDER)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiHelpers.dp(this@PlayerActivity, 36)).apply {
                 setMargins(0, 0, UiHelpers.dp(this@PlayerActivity, 8), 0)
             }
@@ -143,15 +166,30 @@ class PlayerActivity : AppCompatActivity() {
         topTitleView = TextView(this).apply {
             text = item.title
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
-            letterSpacing = if (UiHelpers.IS_NOTHING_THEME) 0.03f else 0f
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (UiHelpers.IS_NOTHING_THEME) 16f else 15f)
+            UiHelpers.markDotHeading(this, bold = true)
+            letterSpacing = if (UiHelpers.IS_NOTHING_THEME) 0.04f else 0f
             isSingleLine = true
             ellipsize = TextUtils.TruncateAt.END
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
+        fullscreenBtn = Button(this).apply {
+            text = "Fullscreen"
+            isAllCaps = false
+            isFocusable = true
+            setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+            textSize = 11.5f
+            background = UiHelpers.focusableBg(UiHelpers.COLOR_SURFACE, UiHelpers.btnRadiusDp(), this@PlayerActivity, UiHelpers.COLOR_BORDER)
+            setPadding(UiHelpers.dp(this@PlayerActivity, 10), 0, UiHelpers.dp(this@PlayerActivity, 10), 0)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiHelpers.dp(this@PlayerActivity, 36)).apply {
+                setMargins(UiHelpers.dp(this@PlayerActivity, 6), 0, 0, 0)
+            }
+            setOnClickListener { toggleInlineFullscreen() }
+        }
         saveBtn = Button(this).apply {
             isAllCaps = false
+            isFocusable = true
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
             setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
             textSize = 11.5f
@@ -166,10 +204,11 @@ class PlayerActivity : AppCompatActivity() {
         downloadBtn = Button(this).apply {
             text = "Download"
             isAllCaps = false
+            isFocusable = true
             setTextColor(Color.WHITE)
             setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
             textSize = 11.5f
-            background = UiHelpers.roundedBg(UiHelpers.COLOR_ACCENT, UiHelpers.btnRadiusDp(), this@PlayerActivity)
+            background = UiHelpers.focusableBg(UiHelpers.COLOR_ACCENT, UiHelpers.btnRadiusDp(), this@PlayerActivity, UiHelpers.COLOR_ACCENT, 1, "#FFFFFF", 2)
             setPadding(UiHelpers.dp(this@PlayerActivity, 10), 0, UiHelpers.dp(this@PlayerActivity, 10), 0)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiHelpers.dp(this@PlayerActivity, 36)).apply {
                 setMargins(UiHelpers.dp(this@PlayerActivity, 6), 0, 0, 0)
@@ -178,21 +217,31 @@ class PlayerActivity : AppCompatActivity() {
         }
         topBar.addView(backBtn)
         topBar.addView(topTitleView)
+        topBar.addView(fullscreenBtn)
         topBar.addView(saveBtn)
         topBar.addView(downloadBtn)
         mainCol.addView(topBar)
-        mainCol.addView(UiHelpers.dottedDivider(this))
+        topDivider = UiHelpers.dottedDivider(this)
+        mainCol.addView(topDivider)
 
-        // 16:9 Player Frame
-        val playerHeight = ((resources.displayMetrics.widthPixels) * 9f / 16f).toInt().coerceAtLeast(UiHelpers.dp(this, 210))
-        val playerBox = FrameLayout(this).apply {
+        // Player Frame: cap height on landscape / Android TV so controls & server strip are never clipped
+        val dm = resources.displayMetrics
+        val isLandscapeOrTv = UiHelpers.isTvDevice(this) || dm.widthPixels > dm.heightPixels
+        playerHeightNormal = if (isLandscapeOrTv) {
+            (dm.heightPixels * 0.62f).toInt().coerceAtLeast(UiHelpers.dp(this, 240))
+        } else {
+            (dm.widthPixels * 9f / 16f).toInt().coerceAtLeast(UiHelpers.dp(this, 210))
+        }
+        playerBox = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, playerHeight)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, playerHeightNormal)
         }
 
         webView = WebView(this).apply {
             setBackgroundColor(Color.BLACK)
             setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            isFocusable = true
+            isFocusableInTouchMode = true
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
@@ -230,7 +279,7 @@ class PlayerActivity : AppCompatActivity() {
         mainCol.addView(playerBox)
 
         // Scrollable controls & details below player
-        val belowScroll = ScrollView(this).apply {
+        belowScroll = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
         }
         val belowCol = LinearLayout(this).apply {
@@ -253,10 +302,13 @@ class PlayerActivity : AppCompatActivity() {
         })
         serverHeader.addView(TextView(this).apply {
             text = UiHelpers.formatHeading("Reload")
+            isFocusable = true
+            isClickable = true
             setTextColor(Color.parseColor(UiHelpers.COLOR_ACCENT))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
-            setPadding(UiHelpers.dp(this@PlayerActivity, 10), UiHelpers.dp(this@PlayerActivity, 4), UiHelpers.dp(this@PlayerActivity, 4), UiHelpers.dp(this@PlayerActivity, 4))
+            background = UiHelpers.focusableBg(UiHelpers.COLOR_BG, 4, this@PlayerActivity, null, 0, UiHelpers.COLOR_ACCENT, 2)
+            setPadding(UiHelpers.dp(this@PlayerActivity, 10), UiHelpers.dp(this@PlayerActivity, 4), UiHelpers.dp(this@PlayerActivity, 10), UiHelpers.dp(this@PlayerActivity, 4))
             setOnClickListener { loadCurrentStream() }
         })
         belowCol.addView(serverHeader)
@@ -308,19 +360,48 @@ class PlayerActivity : AppCompatActivity() {
     private fun updateSaveButton() {
         val saved = userStore.isSaved(item.imdbId)
         saveBtn.text = if (saved) "✓ Saved" else "+ Save"
-        saveBtn.background = UiHelpers.roundedBg(
+        saveBtn.background = UiHelpers.focusableBg(
             if (saved) UiHelpers.COLOR_SURFACE_ALT else UiHelpers.COLOR_SURFACE,
             UiHelpers.btnRadiusDp(),
             this,
-            if (saved) UiHelpers.COLOR_ACCENT else UiHelpers.COLOR_BORDER
+            if (saved) UiHelpers.COLOR_ACCENT else UiHelpers.COLOR_BORDER,
+            1,
+            if (saved) "#FFFFFF" else UiHelpers.COLOR_ACCENT,
+            2
         )
+    }
+
+    private fun toggleInlineFullscreen(forceState: Boolean? = null) {
+        val next = forceState ?: !isInlineFullscreen
+        isInlineFullscreen = next
+        if (next) {
+            topBar.visibility = View.GONE
+            topDivider.visibility = View.GONE
+            belowScroll.visibility = View.GONE
+            playerBox.layoutParams = (playerBox.layoutParams as LinearLayout.LayoutParams).apply {
+                height = LinearLayout.LayoutParams.MATCH_PARENT
+            }
+            fullscreenBtn.text = "Exit Full"
+            setFullscreenSystemBars(true)
+            webView.requestFocus()
+        } else {
+            topBar.visibility = View.VISIBLE
+            topDivider.visibility = View.VISIBLE
+            belowScroll.visibility = View.VISIBLE
+            playerBox.layoutParams = (playerBox.layoutParams as LinearLayout.LayoutParams).apply {
+                height = playerHeightNormal
+            }
+            fullscreenBtn.text = "Fullscreen"
+            setFullscreenSystemBars(false)
+        }
+        playerBox.requestLayout()
     }
 
     private fun updateShieldCounter() {
         val streamCount = detectedMediaStreams.size
         downloadBtn.text = if (streamCount > 0) "Download ($streamCount)" else "Download"
         shieldStatusView.text =
-            "Ad, Popup & Privacy Shield Active · ${AdBlocker.blockedCounter.get()} ads/trackers blocked · Reduced UA & 3rd-party cookies blocked"
+            "Ad, Popup & Privacy Shield Active · ${AdBlocker.blockedCounter.get()} ads/trackers blocked · Reduced UA & popup tabs blocked"
     }
 
     private fun resolveMetadataOnDevice() {
@@ -501,14 +582,35 @@ class PlayerActivity : AppCompatActivity() {
             webView.visibility = View.VISIBLE
             playerProgress.progress = 15
             playerProgress.visibility = View.VISIBLE
-            webView.loadUrl(
-                url,
-                mapOf(
-                    "DNT" to "1",
-                    "Sec-GPC" to "1",
-                    "Referrer-Policy" to "no-referrer"
-                )
+            // Load embed inside a full-bleed iframe matching the web player so providers like 2Embed
+            // see proper iframe context (window.self !== window.top), genuine referrerpolicy="no-referrer",
+            // and can switch nested mirror iframes without main-frame redirect blocking.
+            val safeSrc = TextUtils.htmlEncode(url)
+            val iframeHtml = """<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<meta name="referrer" content="no-referrer" />
+<style>
+html,body{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hidden;}
+iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#000;}
+</style>
+</head>
+<body>
+<iframe id="om-player-frame" tabindex="0" src="$safeSrc" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen="true" referrerpolicy="no-referrer"></iframe>
+</body>
+</html>"""
+            webView.loadDataWithBaseURL(
+                "https://openmovies.app/",
+                iframeHtml,
+                "text/html",
+                "UTF-8",
+                null
             )
+            if (UiHelpers.isTvDevice(this)) {
+                webView.requestFocus()
+            }
         } else {
             showMissingTmdbFallback()
         }
@@ -758,8 +860,7 @@ class PlayerActivity : AppCompatActivity() {
             startUrl,
             mapOf(
                 "DNT" to "1",
-                "Sec-GPC" to "1",
-                "Referrer-Policy" to "no-referrer"
+                "Sec-GPC" to "1"
             )
         )
 
@@ -773,8 +874,9 @@ class PlayerActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     private fun configurePlayerWebView(targetWeb: WebView, isDownloadPortal: Boolean = false) {
         CookieManager.getInstance().setAcceptCookie(true)
-        // Block cross-site third-party tracking cookies from ad networks & embed trackers
-        CookieManager.getInstance().setAcceptThirdPartyCookies(targetWeb, false)
+        // Allow cookies inside nested cross-origin player iframes (required by 2Embed & mirror hosts);
+        // ad/tracker domains are still blocked at request level by AdBlocker.shouldBlockRequest.
+        CookieManager.getInstance().setAcceptThirdPartyCookies(targetWeb, true)
 
         targetWeb.settings.apply {
             javaScriptEnabled = true
@@ -782,15 +884,23 @@ class PlayerActivity : AppCompatActivity() {
             databaseEnabled = true
             cacheMode = WebSettings.LOAD_DEFAULT
             mediaPlaybackRequiresUserGesture = false
-            setSupportMultipleWindows(false)
-            javaScriptCanOpenWindowsAutomatically = false
+            setSupportMultipleWindows(true)
+            javaScriptCanOpenWindowsAutomatically = true
             allowFileAccess = false
             allowContentAccess = true
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             loadWithOverviewMode = true
             useWideViewPort = true
-            // Use standard reduced generic Chrome UA so real phone model & OS build are not leaked
-            userAgentString = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+            setSupportZoom(false)
+            builtInZoomControls = false
+            displayZoomControls = false
+            // Use reduced desktop Chrome UA on Android TV so embed players serve TV/desktop HTML5 controls;
+            // use reduced generic mobile Chrome UA on phones/tablets without leaking device model/build.
+            userAgentString = if (UiHelpers.isTvDevice(this@PlayerActivity)) {
+                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            } else {
+                "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+            }
         }
 
         targetWeb.webViewClient = object : WebViewClient() {
@@ -803,7 +913,13 @@ class PlayerActivity : AppCompatActivity() {
                     if (!isDownloadPortal) {
                         runOnUiThread { updateShieldCounter() }
                     }
-                    return AdBlocker.emptyResponse()
+                    val pathLower = uri?.path?.lowercase(Locale.US) ?: ""
+                    val mime = if (pathLower.endsWith(".js") || pathLower.contains("disable-devtool") || (uri?.host?.contains("tagivi", true) == true)) {
+                        "application/javascript"
+                    } else {
+                        "text/plain"
+                    }
+                    return AdBlocker.emptyResponse(mime)
                 }
                 if (!isDownloadPortal && AdBlocker.isDirectMediaStreamUrl(uri) && detectedMediaStreams.size < 12) {
                     if (detectedMediaStreams.add(uri.toString())) {
@@ -834,7 +950,8 @@ class PlayerActivity : AppCompatActivity() {
                 }
 
                 if (request.isForMainFrame) {
-                    if (AdBlocker.isAllowedNavigationHost(uri.host) || request.isRedirect) {
+                    val host = uri.host?.lowercase(Locale.US) ?: ""
+                    if (host == "openmovies.app" || AdBlocker.isAllowedNavigationHost(host) || request.isRedirect) {
                         return false
                     }
                     // Block popunder main-frame ad redirects
@@ -854,6 +971,39 @@ class PlayerActivity : AppCompatActivity() {
                 super.onPageFinished(view, url)
                 if (!isDownloadPortal) playerProgress.visibility = View.GONE
                 view?.evaluateJavascript(AdBlocker.POPUP_GUARD_JS, null)
+            }
+
+            override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                if (isDownloadPortal) return true
+                webViewCrashed = true
+                runOnUiThread {
+                    if (view != null) {
+                        (view.parent as? ViewGroup)?.removeView(view)
+                    }
+                    playerProgress.visibility = View.GONE
+                    playerPlaceholder.visibility = View.VISIBLE
+                    playerPlaceholder.removeAllViews()
+                    playerPlaceholder.addView(TextView(this@PlayerActivity).apply {
+                        text = UiHelpers.formatHeading("Player memory reset")
+                        setTextColor(Color.WHITE)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                        setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+                        gravity = Gravity.CENTER
+                    })
+                    playerPlaceholder.addView(Button(this@PlayerActivity).apply {
+                        text = "Reopen Player"
+                        isAllCaps = false
+                        isFocusable = true
+                        setTextColor(Color.WHITE)
+                        background = UiHelpers.focusableBg(UiHelpers.COLOR_ACCENT, UiHelpers.btnRadiusDp(), this@PlayerActivity, UiHelpers.COLOR_ACCENT, 1, "#FFFFFF", 2)
+                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiHelpers.dp(this@PlayerActivity, 40)).apply {
+                            setMargins(0, UiHelpers.dp(this@PlayerActivity, 14), 0, 0)
+                        }
+                        setOnClickListener { recreate() }
+                    })
+                    Toast.makeText(this@PlayerActivity, "Player restarted to recover memory", Toast.LENGTH_SHORT).show()
+                }
+                return true
             }
         }
 
@@ -875,10 +1025,59 @@ class PlayerActivity : AppCompatActivity() {
                 isUserGesture: Boolean,
                 resultMsg: Message?
             ): Boolean {
-                // Reject popup tabs natively across all 7 servers without iframe sandbox
+                // Sinkhole popup requests safely without ever attaching a window or loading ad URLs.
+                // Returning a detached decoy WebView lets anti-sandbox probes used by 2Embed2's
+                // vidsrc.buzz / videm.buzz players see a non-closed window from window.open('about:blank')
+                // and close it immediately instead of falsely showing "Sandbox is not allowed".
                 AdBlocker.blockedCounter.incrementAndGet()
                 runOnUiThread { updateShieldCounter() }
-                return false
+                val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                val decoy = WebView(this@PlayerActivity)
+                var decoyDestroyed = false
+                val destroyDecoy = {
+                    if (!decoyDestroyed) {
+                        decoyDestroyed = true
+                        runCatching {
+                            decoy.stopLoading()
+                            decoy.destroy()
+                        }
+                    }
+                }
+                decoy.settings.javaScriptEnabled = false
+                decoy.settings.allowFileAccess = false
+                decoy.settings.allowContentAccess = false
+                decoy.webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(v: WebView?, r: WebResourceRequest?): Boolean = true
+                    override fun shouldInterceptRequest(v: WebView?, r: WebResourceRequest?): WebResourceResponse? =
+                        AdBlocker.emptyResponse()
+                }
+                decoy.webChromeClient = object : WebChromeClient() {
+                    override fun onCloseWindow(window: WebView?) {
+                        popupHandler.post { destroyDecoy() }
+                    }
+                }
+                transport.webView = decoy
+                resultMsg.sendToTarget()
+                popupHandler.postDelayed({ destroyDecoy() }, 1200L)
+                return true
+            }
+
+            override fun getDefaultVideoPoster(): Bitmap {
+                return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+            }
+
+            override fun onPermissionRequest(request: PermissionRequest?) {
+                if (request == null) return
+                val allowed = request.resources.filter {
+                    it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID
+                }.toTypedArray()
+                runOnUiThread {
+                    if (allowed.isNotEmpty()) {
+                        request.grant(allowed)
+                    } else {
+                        request.deny()
+                    }
+                }
             }
 
             override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
@@ -888,6 +1087,7 @@ class PlayerActivity : AppCompatActivity() {
                 }
                 val container = FrameLayout(this@PlayerActivity).apply {
                     setBackgroundColor(Color.BLACK)
+                    isFocusable = true
                     layoutParams = FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.MATCH_PARENT,
                         FrameLayout.LayoutParams.MATCH_PARENT
@@ -897,8 +1097,11 @@ class PlayerActivity : AppCompatActivity() {
                 fullscreenContainer = container
                 customViewCallback = callback
                 rootContainer.addView(container)
-                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                if (!UiHelpers.isTvDevice(this@PlayerActivity)) {
+                    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                }
                 setFullscreenSystemBars(true)
+                view?.requestFocus()
             }
 
             override fun onHideCustomView() {
@@ -906,8 +1109,10 @@ class PlayerActivity : AppCompatActivity() {
                 fullscreenContainer = null
                 customViewCallback?.onCustomViewHidden()
                 customViewCallback = null
-                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                setFullscreenSystemBars(false)
+                if (!UiHelpers.isTvDevice(this@PlayerActivity)) {
+                    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                }
+                setFullscreenSystemBars(isInlineFullscreen)
             }
         }
 
@@ -935,14 +1140,42 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            val jsCommand = when (event.keyCode) {
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ->
+                    "if(v.paused){v.play().catch(function(){});}else{v.pause();}"
+                KeyEvent.KEYCODE_MEDIA_PLAY ->
+                    "v.play().catch(function(){});"
+                KeyEvent.KEYCODE_MEDIA_PAUSE ->
+                    "v.pause();"
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD ->
+                    "v.currentTime=Math.min((v.duration||1e9),(v.currentTime||0)+10);"
+                KeyEvent.KEYCODE_MEDIA_REWIND ->
+                    "v.currentTime=Math.max(0,(v.currentTime||0)-10);"
+                else -> null
+            }
+            if (jsCommand != null && !webViewCrashed) {
+                val script = "(function(){function walk(d){if(!d)return;d.querySelectorAll('video').forEach(function(v){try{$jsCommand}catch(e){}});d.querySelectorAll('iframe').forEach(function(f){try{walk(f.contentDocument);}catch(e){}});}walk(document);})();"
+                webView.evaluateJavascript(script, null)
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     private fun setupBackHandler() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (fullscreenContainer != null) {
+                if (fullscreenContainer != null && !webViewCrashed) {
                     webView.webChromeClient?.onHideCustomView()
                     return
                 }
-                if (webView.canGoBack()) {
+                if (isInlineFullscreen) {
+                    toggleInlineFullscreen(false)
+                    return
+                }
+                if (!webViewCrashed && webView.canGoBack()) {
                     webView.goBack()
                     return
                 }
@@ -953,17 +1186,18 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
-        webView.onPause()
+        if (!webViewCrashed) webView.onPause()
         super.onPause()
     }
 
     override fun onResume() {
         super.onResume()
-        webView.onResume()
+        if (!webViewCrashed) webView.onResume()
     }
 
     override fun onDestroy() {
-        webView.destroy()
+        popupHandler.removeCallbacksAndMessages(null)
+        if (!webViewCrashed) webView.destroy()
         super.onDestroy()
     }
 }

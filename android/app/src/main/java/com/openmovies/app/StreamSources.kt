@@ -16,11 +16,12 @@ object StreamSources {
     val MOVIE_SERVERS = listOf(
         StreamServer("vidrift-movie", "Server 1 · Vidrift", requiresTmdb = true),
         StreamServer("apiplayer-movie", "Server 2 · ApiPlayer", requiresTmdb = true),
-        StreamServer("2embed", "Server 3 · 2Embed"),
+        StreamServer("111movies", "Server 3 · 111Movies"),
         StreamServer("vidsrc-mov", "Server 4 · VidSrc.mov"),
         StreamServer("vidsrc-buzz", "Server 5 · VidSrc.buzz"),
-        StreamServer("111movies", "Server 6 · 111Movies"),
-        StreamServer("multiembed-movie", "Server 7 · MultiEmbed")
+        StreamServer("2embed", "Server 6 · 2Embed"),
+        StreamServer("2embed2", "Server 7 · 2Embed2"),
+        StreamServer("multiembed-movie", "Server 8 · MultiEmbed")
     )
 
     val TV_SERVERS = listOf(
@@ -30,7 +31,8 @@ object StreamSources {
         StreamServer("vidsrc-mov-tv", "Server 4 · VidSrc.mov"),
         StreamServer("vidsrc-buzz-tv", "Server 5 · VidSrc.buzz"),
         StreamServer("2embed-tv", "Server 6 · 2Embed"),
-        StreamServer("multiembed-tv", "Server 7 · MultiEmbed")
+        StreamServer("2embed2-tv", "Server 7 · 2Embed2"),
+        StreamServer("multiembed-tv", "Server 8 · MultiEmbed")
     )
 
     val ANIME_SERVERS = listOf(
@@ -86,6 +88,9 @@ object StreamSources {
                 "https://apiplayer.ru/embed/movie/${Uri.encode(it)}?autoplay=1&lang=en"
             }
             "2embed" -> pickImdbOrTmdb(imdbId, tmdbId)?.let {
+                "https://vidcore.io/movie/${Uri.encode(it)}?autoplay=true"
+            }
+            "2embed2" -> pickImdbOrTmdb(imdbId, tmdbId)?.let {
                 "https://www.2embed.cc/embed/${Uri.encode(it)}"
             }
             "vidsrc-mov" -> pickImdbOrTmdb(imdbId, tmdbId)?.let {
@@ -127,6 +132,9 @@ object StreamSources {
                 "https://vidsrc.buzz/embed/tv/${Uri.encode(it)}/$season/$episode"
             }
             "2embed-tv" -> pickImdbOrTmdb(imdbId, tmdbId)?.let {
+                "https://vidcore.io/tv/${Uri.encode(it)}/$season/$episode?autoplay=true"
+            }
+            "2embed2-tv" -> pickImdbOrTmdb(imdbId, tmdbId)?.let {
                 "https://www.2embed.cc/embedtv/${Uri.encode(it)}&s=$season&e=$episode"
             }
             else -> null

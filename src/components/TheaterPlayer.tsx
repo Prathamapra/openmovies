@@ -112,11 +112,11 @@ const MOVIE_STREAM_SOURCES: MovieStreamSource[] = [
         : null,
   },
   {
-    id: '2embed',
-    label: 'Server 3 · 2Embed',
+    id: '111movies',
+    label: 'Server 3 · 111Movies',
     getUrl: ({ imdbId, tmdbId }) => {
       const id = pickImdbOrTmdb(imdbId, tmdbId);
-      return id ? `https://www.2embed.cc/embed/${encodeURIComponent(id)}` : null;
+      return id ? `https://111movies.net/movie/${encodeURIComponent(id)}` : null;
     },
   },
   {
@@ -136,16 +136,24 @@ const MOVIE_STREAM_SOURCES: MovieStreamSource[] = [
     },
   },
   {
-    id: '111movies',
-    label: 'Server 6 · 111Movies',
+    id: '2embed',
+    label: 'Server 6 · 2Embed',
     getUrl: ({ imdbId, tmdbId }) => {
       const id = pickImdbOrTmdb(imdbId, tmdbId);
-      return id ? `https://111movies.net/movie/${encodeURIComponent(id)}` : null;
+      return id ? `https://vidcore.io/movie/${encodeURIComponent(id)}?autoplay=true` : null;
+    },
+  },
+  {
+    id: '2embed2',
+    label: 'Server 7 · 2Embed2',
+    getUrl: ({ imdbId, tmdbId }) => {
+      const id = pickImdbOrTmdb(imdbId, tmdbId);
+      return id ? `https://www.2embed.cc/embed/${encodeURIComponent(id)}` : null;
     },
   },
   {
     id: 'multiembed-movie',
-    label: 'Server 7 · MultiEmbed',
+    label: 'Server 8 · MultiEmbed',
     getUrl: ({ imdbId, tmdbId }) =>
       /^tt\d+$/i.test(imdbId)
         ? `https://multiembed.mov/?video_id=${encodeURIComponent(imdbId)}`
@@ -203,12 +211,20 @@ const TV_STREAM_SOURCES: TvStreamSource[] = [
     label: 'Server 6 · 2Embed',
     getUrl: ({ imdbId, tmdbId }, s, e) => {
       const id = pickImdbOrTmdb(imdbId, tmdbId);
+      return id ? `https://vidcore.io/tv/${encodeURIComponent(id)}/${s}/${e}?autoplay=true` : null;
+    },
+  },
+  {
+    id: '2embed2-tv',
+    label: 'Server 7 · 2Embed2',
+    getUrl: ({ imdbId, tmdbId }, s, e) => {
+      const id = pickImdbOrTmdb(imdbId, tmdbId);
       return id ? `https://www.2embed.cc/embedtv/${encodeURIComponent(id)}&s=${s}&e=${e}` : null;
     },
   },
   {
     id: 'multiembed-tv',
-    label: 'Server 7 · MultiEmbed',
+    label: 'Server 8 · MultiEmbed',
     getUrl: ({ imdbId, tmdbId }, s, e) =>
       /^tt\d+$/i.test(imdbId)
         ? `https://multiembed.mov/?video_id=${encodeURIComponent(imdbId)}&s=${s}&e=${e}`
@@ -1011,7 +1027,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
               height="100%"
               frameBorder="0"
               allowFullScreen
-              allow="autoplay; fullscreen; picture-in-picture"
+              allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
               referrerPolicy="no-referrer"
               sandbox={
                 adShield

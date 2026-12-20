@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Bookmark, Download, Globe, Play, ShieldCheck } from 'lucide-react';
-import { CURATED_ANIME, CURATED_MOVIES, CURATED_TV_SHOWS, HERO_MOVIE } from '../data/movies';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight, Bookmark, ChevronLeft, ChevronRight, Download, Globe, Play, ShieldCheck } from 'lucide-react';
+import { CURATED_ANIME, CURATED_MOVIES, CURATED_TV_SHOWS } from '../data/movies';
 import { Movie } from '../types/movie';
 import { MoviePoster } from '../components/MoviePoster';
 import { BrowserBlockerPanel } from '../components/BrowserBlockerPanel';
@@ -53,6 +53,9 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [newReleases, setNewReleases] = useState<Movie[]>([]);
   const [topRatedWeb, setTopRatedWeb] = useState<Movie[]>([]);
   const [loadingFeeds, setLoadingFeeds] = useState(true);
+  const [heroIndex, setHeroIndex] = useState(0);
+  const [heroPaused, setHeroPaused] = useState(false);
+  const touchStartXRef = useRef<number | null>(null);
   const apkStatus = useApkStatus();
   const [blockerHidden, setBlockerHidden] = useState<boolean>(() => {
     try {
@@ -110,13 +113,38 @@ export const HomePage: React.FC<HomePageProps> = ({
     return () => controller.abort();
   }, []);
 
-  const trendingLead = useMemo(
-    () => trendingMovies.find((m) => m.backdropUrl || m.posterUrl) || null,
-    [trendingMovies]
-  );
+  const heroSlides = useMemo(() => {
+    const liveWithArt = trendingMovies.filter((m) => m.backdropUrl || m.posterUrl);
+    if (liveWithArt.length > 0) {
+      return liveWithArt.slice(0, 4);
+    }
+    if (loadingFeeds) {
+      return [];
+    }
+    return CURATED_MOVIES.slice(1, 5);
+  }, [trendingMovies, loadingFeeds]);
 
-  const activeHero = trendingLead || HERO_MOVIE;
-  const heroSaved = isSaved(activeHero.imdbId);
+  const safeHeroIndex = heroSlides.length > 0 ? heroIndex % heroSlides.length : 0;
+  const activeHero = heroSlides[safeHeroIndex] || null;
+  const heroSaved = activeHero ? isSaved(activeHero.imdbId) : false;
+
+  useEffect(() => {
+    if (heroSlides.length <= 1 || heroPaused) return;
+    const id = window.setInterval(() => {
+      setHeroIndex((prev) => (prev + 1) % heroSlides.length);
+    }, 6000);
+    return () => window.clearInterval(id);
+  }, [heroSlides.length, heroPaused]);
+
+  const goPrevHero = () => {
+    if (heroSlides.length <= 1) return;
+    setHeroIndex((prev) => (prev - 1 + heroSlides.length) % heroSlides.length);
+  };
+
+  const goNextHero = () => {
+    if (heroSlides.length <= 1) return;
+    setHeroIndex((prev) => (prev + 1) % heroSlides.length);
+  };
 
   const displayedTrending = useMemo(
     () => (trendingMovies.length > 0 ? trendingMovies.slice(0, 10) : CURATED_MOVIES.slice(1, 11)),
@@ -148,101 +176,204 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   return (
     <div className="pb-12 sm:pb-20">
-      {/* Dominant Cinematic Hero Spotlight */}
-      <section aria-label="Featured film" className="relative w-full overflow-hidden border-b border-[var(--om-border)]">
+      {/* Featured 4-Poster Hero Carousel */}
+      <section
+        aria-label="Featured films"
+        className="relative w-full overflow-hidden border-b border-[var(--om-border)] bg-[var(--om-surface)]"
+        onMouseEnter={() => setHeroPaused(true)}
+        onMouseLeave={() => setHeroPaused(false)}
+        onFocus={() => setHeroPaused(true)}
+        onBlur={() => setHeroPaused(false)}
+        onTouchStart={(e) => {
+          touchStartXRef.current = e.touches[0]?.clientX ?? null;
+          setHeroPaused(true);
+        }}
+        onTouchEnd={(e) => {
+          const startX = touchStartXRef.current;
+          touchStartXRef.current = null;
+          setHeroPaused(false);
+          if (startX === null) return;
+          const endX = e.changedTouches[0]?.clientX ?? startX;
+          const delta = endX - startX;
+          if (Math.abs(delta) > 45) {
+            if (delta < 0) goNextHero();
+            else goPrevHero();
+          }
+        }}
+      >
         <div className="relative min-h-[400px] sm:min-h-[500px] lg:min-h-[580px] w-full flex items-end">
-          <img
-            src={activeHero.backdropUrl || activeHero.posterUrl || HERO_MOVIE.backdropUrl}
-            alt={`${activeHero.title} backdrop`}
-            referrerPolicy="no-referrer"
-            onError={(e) => {
-              const target = e.currentTarget;
-              if (HERO_MOVIE.backdropUrl && target.src !== HERO_MOVIE.backdropUrl) {
-                target.src = HERO_MOVIE.backdropUrl;
-              }
-            }}
-            className="absolute inset-0 h-full w-full object-cover object-center"
-          />
-
-          {/* Measured Contrast Scrims */}
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-t from-[#000000] via-[#000000]/65 to-[#000000]/25"
-          />
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-r from-[#000000]/95 via-[#000000]/70 to-transparent"
-          />
-
-          <div className="relative z-10 mx-auto w-full max-w-[1440px] px-4 sm:px-8 py-8 sm:py-12 lg:py-16">
-            <div className="max-w-2xl space-y-3 sm:space-y-4">
-              <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-neutral-300 tabular-nums">
-                <span>{trendingLead ? 'Trending #1 Worldwide' : 'Featured Selection'}</span>
-                {activeHero.year && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span>{activeHero.year}</span>
-                  </>
-                )}
-                {activeHero.genres.length > 0 && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span>{activeHero.genres.slice(0, 2).join(', ')}</span>
-                  </>
-                )}
-                {activeHero.runtime && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span>{activeHero.runtime}</span>
-                  </>
-                )}
-                {activeHero.languages && activeHero.languages.length > 0 && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span>{activeHero.languages[0]}</span>
-                  </>
-                )}
-                <span aria-hidden="true">·</span>
-                <span className="font-mono text-xs text-neutral-300">{activeHero.imdbId}</span>
+          {!activeHero ? (
+            <>
+              {/* Clean Loading Skeleton — zero Interstellar flash */}
+              <div className="absolute inset-0 bg-gradient-to-br from-[var(--om-surface-alt)] via-[var(--om-surface)] to-[var(--om-bg)] animate-pulse" />
+              <div className="relative z-10 mx-auto w-full max-w-[1440px] px-4 sm:px-8 py-8 sm:py-12 lg:py-16">
+                <div className="max-w-2xl space-y-4 animate-pulse">
+                  <div className="h-4 w-48 rounded bg-[var(--om-border)]/70" />
+                  <div className="h-10 sm:h-14 w-3/4 rounded bg-[var(--om-border)]/80" />
+                  <div className="space-y-2">
+                    <div className="h-4 w-full max-w-xl rounded bg-[var(--om-border)]/60" />
+                    <div className="h-4 w-2/3 max-w-md rounded bg-[var(--om-border)]/60" />
+                  </div>
+                  <div className="flex items-center gap-3 pt-2">
+                    <div className="h-11 w-36 rounded-lg bg-[var(--om-accent)]/40" />
+                    <div className="h-11 w-40 rounded-lg bg-[var(--om-border)]/70" />
+                  </div>
+                </div>
               </div>
+            </>
+          ) : (
+            <>
+              {heroSlides.map((slide, idx) => {
+                const isActive = idx === safeHeroIndex;
+                const imgSrc = slide.backdropUrl || slide.posterUrl;
+                return (
+                  <img
+                    key={slide.imdbId}
+                    src={imgSrc}
+                    alt={`${slide.title} backdrop`}
+                    referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      const target = e.currentTarget;
+                      if (slide.posterUrl && target.src !== slide.posterUrl) {
+                        target.src = slide.posterUrl;
+                      }
+                    }}
+                    className={`absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-700 ${
+                      isActive ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                    }`}
+                  />
+                );
+              })}
 
-              <h1 className="font-dot text-3xl sm:text-5xl lg:text-6xl font-bold tracking-wide text-white text-balance">
-                {activeHero.title}
-              </h1>
+              {/* Measured Contrast Scrims */}
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-t from-[#000000] via-[#000000]/65 to-[#000000]/25"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-r from-[#000000]/95 via-[#000000]/70 to-transparent"
+              />
 
-              {activeHero.synopsis && (
-                <p className="text-sm sm:text-base leading-relaxed text-neutral-300 max-w-xl line-clamp-3">
-                  {activeHero.synopsis}
-                </p>
+              {heroSlides.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={goPrevHero}
+                    aria-label="Previous featured title"
+                    className="hidden sm:inline-flex absolute left-4 lg:left-6 top-1/2 -translate-y-1/2 z-20 h-11 w-11 items-center justify-center rounded-lg border border-white/25 bg-black/55 text-white hover:bg-black/85 hover:border-white transition-colors"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={goNextHero}
+                    aria-label="Next featured title"
+                    className="hidden sm:inline-flex absolute right-4 lg:right-6 top-1/2 -translate-y-1/2 z-20 h-11 w-11 items-center justify-center rounded-lg border border-white/25 bg-black/55 text-white hover:bg-black/85 hover:border-white transition-colors"
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
+                </>
               )}
 
-              {activeHero.director && (
-                <p className="text-xs sm:text-sm text-[#999999]">
-                  Directed by {activeHero.director}
-                </p>
-              )}
+              <div className="relative z-10 mx-auto w-full max-w-[1440px] px-4 sm:px-8 py-8 sm:py-12 lg:py-16">
+                <div className="max-w-2xl space-y-3 sm:space-y-4">
+                  <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-neutral-300 tabular-nums">
+                    <span>
+                      {trendingMovies.length > 0
+                        ? `Trending #${safeHeroIndex + 1} Worldwide`
+                        : `Featured #${safeHeroIndex + 1}`}
+                    </span>
+                    {activeHero.year && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>{activeHero.year}</span>
+                      </>
+                    )}
+                    {activeHero.genres.length > 0 && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>{activeHero.genres.slice(0, 2).join(', ')}</span>
+                      </>
+                    )}
+                    {activeHero.runtime && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>{activeHero.runtime}</span>
+                      </>
+                    )}
+                    {activeHero.languages && activeHero.languages.length > 0 && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>{activeHero.languages[0]}</span>
+                      </>
+                    )}
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono text-xs text-neutral-300">{activeHero.imdbId}</span>
+                  </div>
 
-              <div className="flex flex-wrap items-center gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => onPlayMovie(activeHero)}
-                  className="inline-flex items-center gap-2 rounded-lg bg-[var(--om-accent)] px-5 sm:px-6 py-3 min-h-[44px] text-sm font-semibold text-white hover:bg-[var(--om-accent-hover)] transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--om-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[#000000]"
-                >
-                  <Play className="w-4 h-4 fill-current" />
-                  Watch Now
-                </button>
+                  <h1 className="font-dot text-3xl sm:text-5xl lg:text-6xl font-bold tracking-wide text-white text-balance">
+                    {activeHero.title}
+                  </h1>
 
-                <button
-                  type="button"
-                  onClick={() => onToggleSave(activeHero)}
-                  className="inline-flex items-center gap-2 rounded-lg border border-white/30 bg-black/70 px-4 sm:px-5 py-3 min-h-[44px] text-sm font-medium text-white hover:border-white hover:bg-black/90 transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--om-accent)]"
-                >
-                  <Bookmark className={`w-4 h-4 ${heroSaved ? 'fill-current text-[var(--om-accent)]' : ''}`} />
-                  {heroSaved ? 'Saved to Watchlist' : 'Add to Watchlist'}
-                </button>
+                  {activeHero.synopsis && (
+                    <p className="text-sm sm:text-base leading-relaxed text-neutral-300 max-w-xl line-clamp-3">
+                      {activeHero.synopsis}
+                    </p>
+                  )}
+
+                  {activeHero.director && (
+                    <p className="text-xs sm:text-sm text-[#999999]">
+                      Directed by {activeHero.director}
+                    </p>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => onPlayMovie(activeHero)}
+                        className="inline-flex items-center gap-2 rounded-lg bg-[var(--om-accent)] px-5 sm:px-6 py-3 min-h-[44px] text-sm font-semibold text-white hover:bg-[var(--om-accent-hover)] transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--om-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[#000000]"
+                      >
+                        <Play className="w-4 h-4 fill-current" />
+                        Watch Now
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onToggleSave(activeHero)}
+                        className="inline-flex items-center gap-2 rounded-lg border border-white/30 bg-black/70 px-4 sm:px-5 py-3 min-h-[44px] text-sm font-medium text-white hover:border-white hover:bg-black/90 transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--om-accent)]"
+                      >
+                        <Bookmark className={`w-4 h-4 ${heroSaved ? 'fill-current text-[var(--om-accent)]' : ''}`} />
+                        {heroSaved ? 'Saved to Watchlist' : 'Add to Watchlist'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {heroSlides.length > 1 && (
+                  <div className="flex items-center gap-2 mt-6" role="tablist" aria-label="Featured slides">
+                    {heroSlides.map((slide, idx) => {
+                      const active = idx === safeHeroIndex;
+                      return (
+                        <button
+                          key={slide.imdbId}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          aria-label={`Show ${slide.title}`}
+                          onClick={() => setHeroIndex(idx)}
+                          className={`h-1.5 rounded-sm transition-all duration-300 ${
+                            active ? 'w-10 bg-[var(--om-accent)]' : 'w-4 bg-white/35 hover:bg-white/65'
+                          }`}
+                        />
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-            </div>
-          </div>
+            </>
+          )}
         </div>
       </section>
 
