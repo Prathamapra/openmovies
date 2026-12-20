@@ -2834,7 +2834,7 @@ class PlayerActivity : AppCompatActivity() {
         val streamCount = detectedMediaStreams.size
         downloadBtn.text = if (streamCount > 0) "Download (\$streamCount)" else "Download"
         shieldStatusView.text =
-            "Ad, Popup & Privacy Shield Active · \${AdBlocker.blockedCounter.get()} ads/trackers blocked · Reduced UA & 3rd-party cookies blocked"
+            "Ad, Popup & Privacy Shield Active · \${AdBlocker.blockedCounter.get()} ads/trackers blocked · Reduced UA & popup tabs blocked"
     }
 
     private fun resolveMetadataOnDevice() {
@@ -3015,13 +3015,31 @@ class PlayerActivity : AppCompatActivity() {
             webView.visibility = View.VISIBLE
             playerProgress.progress = 15
             playerProgress.visibility = View.VISIBLE
-            webView.loadUrl(
-                url,
-                mapOf(
-                    "DNT" to "1",
-                    "Sec-GPC" to "1",
-                    "Referrer-Policy" to "no-referrer"
-                )
+            // Load embed inside a full-bleed iframe matching the web player so providers like 2Embed
+            // see proper iframe context (window.self !== window.top), genuine referrerpolicy="no-referrer",
+            // and can switch nested mirror iframes without main-frame redirect blocking.
+            val safeSrc = TextUtils.htmlEncode(url)
+            val iframeHtml = """<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<meta name="referrer" content="no-referrer" />
+<style>
+html,body{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hidden;}
+iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#000;}
+</style>
+</head>
+<body>
+<iframe src="\$safeSrc" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen="true" referrerpolicy="no-referrer"></iframe>
+</body>
+</html>"""
+            webView.loadDataWithBaseURL(
+                "https://openmovies.app/",
+                iframeHtml,
+                "text/html",
+                "UTF-8",
+                null
             )
         } else {
             showMissingTmdbFallback()
@@ -3272,8 +3290,7 @@ class PlayerActivity : AppCompatActivity() {
             startUrl,
             mapOf(
                 "DNT" to "1",
-                "Sec-GPC" to "1",
-                "Referrer-Policy" to "no-referrer"
+                "Sec-GPC" to "1"
             )
         )
 
@@ -3287,8 +3304,9 @@ class PlayerActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     private fun configurePlayerWebView(targetWeb: WebView, isDownloadPortal: Boolean = false) {
         CookieManager.getInstance().setAcceptCookie(true)
-        // Block cross-site third-party tracking cookies from ad networks & embed trackers
-        CookieManager.getInstance().setAcceptThirdPartyCookies(targetWeb, false)
+        // Allow cookies inside nested cross-origin player iframes (required by 2Embed & mirror hosts);
+        // ad/tracker domains are still blocked at request level by AdBlocker.shouldBlockRequest.
+        CookieManager.getInstance().setAcceptThirdPartyCookies(targetWeb, true)
 
         targetWeb.settings.apply {
             javaScriptEnabled = true
@@ -3348,7 +3366,8 @@ class PlayerActivity : AppCompatActivity() {
                 }
 
                 if (request.isForMainFrame) {
-                    if (AdBlocker.isAllowedNavigationHost(uri.host) || request.isRedirect) {
+                    val host = uri.host?.lowercase(Locale.US) ?: ""
+                    if (host == "openmovies.app" || AdBlocker.isAllowedNavigationHost(host) || request.isRedirect) {
                         return false
                     }
                     // Block popunder main-frame ad redirects
