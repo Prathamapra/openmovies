@@ -1,6 +1,6 @@
 {
-  "apkUrl": "https://github.com/Prathamapra/openmovies/releases/download/apk-v9/OpenMovies.apk",
+  "apkUrl": "https://github.com/Prathamapra/openmovies/releases/download/apk-v10/OpenMovies.apk",
   "directPath": "/OpenMovies.apk",
-  "version": "2.0.9",
-  "builtAt": "2026-12-19T19:02:45Z"
+  "version": "2.0.10",
+  "builtAt": "2026-12-20T05:03:38Z"
 }
