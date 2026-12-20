@@ -1080,6 +1080,24 @@ iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#000;}
                 }
             }
 
+            override fun getDefaultVideoPoster(): Bitmap {
+                return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+            }
+
+            override fun onPermissionRequest(request: PermissionRequest?) {
+                if (request == null) return
+                val allowed = request.resources.filter {
+                    it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID
+                }.toTypedArray()
+                runOnUiThread {
+                    if (allowed.isNotEmpty()) {
+                        request.grant(allowed)
+                    } else {
+                        request.deny()
+                    }
+                }
+            }
+
             override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
                 if (isDownloadPortal || fullscreenContainer != null) {
                     callback?.onCustomViewHidden()
