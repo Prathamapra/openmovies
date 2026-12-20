@@ -140,7 +140,7 @@ const MOVIE_STREAM_SOURCES: MovieStreamSource[] = [
     label: 'Server 6 · 2Embed',
     getUrl: ({ imdbId, tmdbId }) => {
       const id = pickImdbOrTmdb(imdbId, tmdbId);
-      return id ? `https://www.2embed.cc/embed/${encodeURIComponent(id)}` : null;
+      return id ? `https://vidcore.io/movie/${encodeURIComponent(id)}?autoplay=true` : null;
     },
   },
   {
@@ -203,7 +203,7 @@ const TV_STREAM_SOURCES: TvStreamSource[] = [
     label: 'Server 6 · 2Embed',
     getUrl: ({ imdbId, tmdbId }, s, e) => {
       const id = pickImdbOrTmdb(imdbId, tmdbId);
-      return id ? `https://www.2embed.cc/embedtv/${encodeURIComponent(id)}&s=${s}&e=${e}` : null;
+      return id ? `https://vidcore.io/tv/${encodeURIComponent(id)}/${s}/${e}?autoplay=true` : null;
     },
   },
   {
@@ -1011,7 +1011,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
               height="100%"
               frameBorder="0"
               allowFullScreen
-              allow="autoplay; fullscreen; picture-in-picture"
+              allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
               referrerPolicy="no-referrer"
               sandbox={
                 adShield

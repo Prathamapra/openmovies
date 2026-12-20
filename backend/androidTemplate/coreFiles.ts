@@ -852,7 +852,7 @@ object StreamSources {
                 "https://apiplayer.ru/embed/movie/\${Uri.encode(it)}?autoplay=1&lang=en"
             }
             "2embed" -> pickImdbOrTmdb(imdbId, tmdbId)?.let {
-                "https://www.2embed.cc/embed/\${Uri.encode(it)}"
+                "https://vidcore.io/movie/\${Uri.encode(it)}?autoplay=true"
             }
             "vidsrc-mov" -> pickImdbOrTmdb(imdbId, tmdbId)?.let {
                 "https://vidsrc.mov/embed/movie/\${Uri.encode(it)}"
@@ -893,7 +893,7 @@ object StreamSources {
                 "https://vidsrc.buzz/embed/tv/\${Uri.encode(it)}/\$season/\$episode"
             }
             "2embed-tv" -> pickImdbOrTmdb(imdbId, tmdbId)?.let {
-                "https://www.2embed.cc/embedtv/\${Uri.encode(it)}&s=\$season&e=\$episode"
+                "https://vidcore.io/tv/\${Uri.encode(it)}/\$season/\$episode?autoplay=true"
             }
             else -> null
         }
@@ -990,10 +990,13 @@ ${embedLiterals}
     }
 
     private fun isHostBlocked(uri: Uri?): Boolean {
-        val host = uri?.host?.lowercase(Locale.US) ?: return false
-        return AD_HOSTS.any { bad ->
-            host == bad || host.endsWith(".\$bad")
+        if (uri == null) return false
+        val host = uri.host?.lowercase(Locale.US) ?: return false
+        if (AD_HOSTS.any { bad -> host == bad || host.endsWith(".\$bad") }) {
+            return true
         }
+        val path = uri.path?.lowercase(Locale.US) ?: ""
+        return path.contains("disable-devtool")
     }
 
     fun shouldBlockRequest(uri: Uri?): Boolean {

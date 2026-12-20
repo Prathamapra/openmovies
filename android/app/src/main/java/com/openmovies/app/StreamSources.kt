@@ -86,7 +86,7 @@ object StreamSources {
                 "https://apiplayer.ru/embed/movie/${Uri.encode(it)}?autoplay=1&lang=en"
             }
             "2embed" -> pickImdbOrTmdb(imdbId, tmdbId)?.let {
-                "https://www.2embed.cc/embed/${Uri.encode(it)}"
+                "https://vidcore.io/movie/${Uri.encode(it)}?autoplay=true"
             }
             "vidsrc-mov" -> pickImdbOrTmdb(imdbId, tmdbId)?.let {
                 "https://vidsrc.mov/embed/movie/${Uri.encode(it)}"
@@ -127,7 +127,7 @@ object StreamSources {
                 "https://vidsrc.buzz/embed/tv/${Uri.encode(it)}/$season/$episode"
             }
             "2embed-tv" -> pickImdbOrTmdb(imdbId, tmdbId)?.let {
-                "https://www.2embed.cc/embedtv/${Uri.encode(it)}&s=$season&e=$episode"
+                "https://vidcore.io/tv/${Uri.encode(it)}/$season/$episode?autoplay=true"
             }
             else -> null
         }
