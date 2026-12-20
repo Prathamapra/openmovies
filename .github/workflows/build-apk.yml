@@ -8,6 +8,11 @@ on:
         type: boolean
         required: false
         default: true
+      allow_ephemeral_key:
+        description: "Allow temporary random signing key (breaks updates in Obtainium)"
+        type: boolean
+        required: false
+        default: false
   push:
     branches: [main, master]
     paths:
@@ -36,15 +41,28 @@ jobs:
         with:
           gradle-version: "8.10.2"
 
-      - name: Prepare release signing key
+      - name: Prepare consistent release signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.OPENMOVIES_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.OPENMOVIES_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.OPENMOVIES_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.OPENMOVIES_KEY_PASSWORD }}
+          ALLOW_EPHEMERAL: ${{ inputs.allow_ephemeral_key || 'false' }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
-          if [ -n "${{ secrets.OPENMOVIES_KEYSTORE_BASE64 }}" ]; then
-            echo "${{ secrets.OPENMOVIES_KEYSTORE_BASE64 }}" | base64 -d > "${{ runner.temp }}/release.jks"
+          if [ -n "$KEYSTORE_B64" ]; then
+            if [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+              echo "::error::OPENMOVIES_KEYSTORE_BASE64 is set, but one of OPENMOVIES_KEYSTORE_PASSWORD, OPENMOVIES_KEY_ALIAS, or OPENMOVIES_KEY_PASSWORD is missing."
+              exit 1
+            fi
+            printf '%s' "$KEYSTORE_B64" | tr -d '\n\r ' | base64 -d > "${{ runner.temp }}/release.jks"
             echo "OPENMOVIES_KEYSTORE_PATH=${{ runner.temp }}/release.jks" >> "$GITHUB_ENV"
-            echo "OPENMOVIES_KEYSTORE_PASSWORD=${{ secrets.OPENMOVIES_KEYSTORE_PASSWORD }}" >> "$GITHUB_ENV"
-            echo "OPENMOVIES_KEY_ALIAS=${{ secrets.OPENMOVIES_KEY_ALIAS }}" >> "$GITHUB_ENV"
-            echo "OPENMOVIES_KEY_PASSWORD=${{ secrets.OPENMOVIES_KEY_PASSWORD }}" >> "$GITHUB_ENV"
-          else
+            echo "OPENMOVIES_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "OPENMOVIES_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "OPENMOVIES_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "SIGNING_MODE=persistent" >> "$GITHUB_ENV"
+          elif [ "$ALLOW_EPHEMERAL" = "true" ]; then
+            echo "::warning::Using a temporary signing key because OPENMOVIES_KEYSTORE_BASE64 is not set. Future updates will fail in Obtainium with a hash mismatch."
             keytool -genkeypair -v \
               -keystore "${{ runner.temp }}/release.jks" \
               -alias openmovies \
@@ -55,13 +73,30 @@ jobs:
             echo "OPENMOVIES_KEYSTORE_PASSWORD=openmovies123" >> "$GITHUB_ENV"
             echo "OPENMOVIES_KEY_ALIAS=openmovies" >> "$GITHUB_ENV"
             echo "OPENMOVIES_KEY_PASSWORD=openmovies123" >> "$GITHUB_ENV"
+            echo "SIGNING_MODE=ephemeral" >> "$GITHUB_ENV"
+          else
+            echo "::error::Missing OPENMOVIES_KEYSTORE_BASE64 secret. Without a saved keystore, every build gets a random signing key and Obtainium rejects updates with a hash mismatch. Add OPENMOVIES_KEYSTORE_BASE64, OPENMOVIES_KEYSTORE_PASSWORD, OPENMOVIES_KEY_ALIAS, and OPENMOVIES_KEY_PASSWORD in GitHub Settings → Secrets and variables → Actions."
+            exit 1
           fi
+          echo "OPENMOVIES_VERSION_CODE=$((RUN_NUMBER + 2))" >> "$GITHUB_ENV"
+          echo "OPENMOVIES_VERSION_NAME=2.0.${RUN_NUMBER}" >> "$GITHUB_ENV"
 
       - name: Build signed OpenMovies.apk
         working-directory: android
         run: |
           gradle assembleRelease --no-daemon
           cp app/build/outputs/apk/release/OpenMovies-release.apk "${{ runner.temp }}/OpenMovies.apk"
+
+      - name: Compute APK signing certificate SHA-256
+        run: |
+          CERT_SHA256="$(keytool -printcert -jarfile "${{ runner.temp }}/OpenMovies.apk" | grep -m1 'SHA256:' | sed 's/.*SHA256:[[:space:]]*//' | tr -d ' ')"
+          if [ -z "$CERT_SHA256" ]; then
+            CERT_SHA256="$(sha256sum "${{ runner.temp }}/OpenMovies.apk" | awk '{print $1}')"
+          fi
+          echo "CERT_SHA256=$CERT_SHA256" >> "$GITHUB_ENV"
+          echo "### Open Movies APK v${OPENMOVIES_VERSION_NAME} (versionCode ${OPENMOVIES_VERSION_CODE})" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Signing mode: \`${SIGNING_MODE}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Signing cert SHA-256: \`${CERT_SHA256}\`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload OpenMovies.apk artifact
         uses: actions/upload-artifact@v4
@@ -76,7 +111,11 @@ jobs:
         with:
           tag_name: apk-v${{ github.run_number }}
           name: Open Movies Android APK v2.0.${{ github.run_number }}
-          body: Standalone native Android APK with on-device catalog, disk caching, direct downloads, and built-in ad & popup blocking across all 7 stream servers.
+          body: |
+            Standalone native Android APK v2.0.${{ github.run_number }} (versionCode ${{ env.OPENMOVIES_VERSION_CODE }}).
+
+            - Signing mode: `${{ env.SIGNING_MODE }}`
+            - Signing cert SHA-256: `${{ env.CERT_SHA256 }}`
           files: ${{ runner.temp }}/OpenMovies.apk
 
       - name: Stage OpenMovies.apk in public/ for Cloudflare site
@@ -115,5 +154,3 @@ jobs:
           else
             echo "CLOUDFLARE_API_TOKEN secret not set; skipping automatic Wrangler deploy."
           fi
-
-

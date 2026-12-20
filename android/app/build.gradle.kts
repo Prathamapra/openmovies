@@ -11,8 +11,8 @@ android {
         applicationId = "com.openmovies.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.0.0"
+        versionCode = System.getenv("OPENMOVIES_VERSION_CODE")?.toIntOrNull() ?: 2
+        versionName = System.getenv("OPENMOVIES_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "2.0.0"
     }
 
     buildFeatures {
