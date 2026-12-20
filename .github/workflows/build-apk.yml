@@ -55,7 +55,14 @@ jobs:
               echo "::error::OPENMOVIES_KEYSTORE_BASE64 is set, but one of OPENMOVIES_KEYSTORE_PASSWORD, OPENMOVIES_KEY_ALIAS, or OPENMOVIES_KEY_PASSWORD is missing."
               exit 1
             fi
-            printf '%s' "$KEYSTORE_B64" | tr -d '\n\r ' | base64 -d > "${{ runner.temp }}/release.jks"
+            if ! printf '%s' "$KEYSTORE_B64" | tr -d '\n\r\t "' | base64 -d > "${{ runner.temp }}/release.jks"; then
+              echo "::error::OPENMOVIES_KEYSTORE_BASE64 is not valid base64. Copy only the raw base64 output of openmovies-release.jks (no prompt, quotes, or extra text)."
+              exit 1
+            fi
+            if ! keytool -list -keystore "${{ runner.temp }}/release.jks" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null 2>&1; then
+              echo "::error::Decoded release.jks could not be read with the provided OPENMOVIES_KEYSTORE_PASSWORD / OPENMOVIES_KEY_ALIAS. Re-copy the full base64 output of openmovies-release.jks (not a truncated line) and verify your password and alias."
+              exit 1
+            fi
             echo "OPENMOVIES_KEYSTORE_PATH=${{ runner.temp }}/release.jks" >> "$GITHUB_ENV"
             echo "OPENMOVIES_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
             echo "OPENMOVIES_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
