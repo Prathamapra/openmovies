@@ -1,10 +1,12 @@
 package com.openmovies.app
 
 import android.app.DownloadManager
+import android.app.UiModeManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
@@ -17,6 +19,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -384,6 +387,51 @@ object UiHelpers {
         }
     }
 
+    fun isTvDevice(context: Context): Boolean {
+        val uiMode = context.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
+        return uiMode?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
+    }
+
+    fun focusableBg(
+        fillHex: String,
+        radiusDp: Int,
+        context: Context,
+        strokeHex: String? = null,
+        strokeWidthDp: Int = 1,
+        focusStrokeHex: String = COLOR_ACCENT,
+        focusStrokeWidthDp: Int = 2
+    ): Drawable = StateListDrawable().apply {
+        addState(
+            intArrayOf(android.R.attr.state_focused),
+            roundedBg(fillHex, radiusDp, context, focusStrokeHex, focusStrokeWidthDp)
+        )
+        addState(
+            intArrayOf(android.R.attr.state_pressed),
+            roundedBg(fillHex, radiusDp, context, focusStrokeHex, focusStrokeWidthDp)
+        )
+        addState(
+            intArrayOf(),
+            roundedBg(fillHex, radiusDp, context, strokeHex, strokeWidthDp)
+        )
+    }
+
+    fun focusRingForeground(
+        context: Context,
+        radiusDp: Int,
+        strokeHex: String = COLOR_ACCENT,
+        strokeWidthDp: Int = 3
+    ): Drawable = StateListDrawable().apply {
+        addState(
+            intArrayOf(android.R.attr.state_focused),
+            GradientDrawable().apply {
+                setColor(Color.TRANSPARENT)
+                cornerRadius = dp(context, radiusDp).toFloat()
+                setStroke(dp(context, strokeWidthDp), Color.parseColor(strokeHex))
+            }
+        )
+        addState(intArrayOf(), ColorDrawable(Color.TRANSPARENT))
+    }
+
     fun makeChipButton(
         context: Context,
         label: String,
@@ -395,12 +443,16 @@ object UiHelpers {
         setTypeface(monoTypeface(), if (selected) Typeface.BOLD else Typeface.NORMAL)
         letterSpacing = if (IS_NOTHING_THEME) 0.04f else 0f
         setTextColor(if (selected) Color.WHITE else Color.parseColor(COLOR_TEXT_SECONDARY))
-        background = roundedBg(
+        background = focusableBg(
             fillHex = if (selected) COLOR_ACCENT else COLOR_SURFACE,
             radiusDp = chipRadiusDp(),
             context = context,
-            strokeHex = if (selected) COLOR_ACCENT else if (IS_NOTHING_THEME) COLOR_BORDER_STRONG else COLOR_BORDER
+            strokeHex = if (selected) COLOR_ACCENT else if (IS_NOTHING_THEME) COLOR_BORDER_STRONG else COLOR_BORDER,
+            focusStrokeHex = if (selected) "#FFFFFF" else COLOR_ACCENT,
+            focusStrokeWidthDp = 2
         )
+        isFocusable = true
+        isClickable = true
         setPadding(dp(context, 12), dp(context, 7), dp(context, 12), dp(context, 7))
         gravity = Gravity.CENTER
         isSingleLine = true
@@ -611,6 +663,8 @@ class MediaAdapter(
 
         val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
+            isFocusable = true
+            isClickable = true
             layoutParams = RecyclerView.LayoutParams(
                 if (isHorizontal) cardWidth else ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -625,11 +679,18 @@ class MediaAdapter(
 
         val frame = FrameLayout(ctx).apply {
             background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, UiHelpers.cardRadiusDp(), ctx, UiHelpers.COLOR_BORDER)
+            foreground = UiHelpers.focusRingForeground(ctx, UiHelpers.cardRadiusDp())
+            isDuplicateParentStateEnabled = true
             clipToOutline = true
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 posterHeight
             )
+        }
+        root.setOnFocusChangeListener { v, hasFocus ->
+            val scale = if (hasFocus) 1.04f else 1f
+            v.animate().scaleX(scale).scaleY(scale).setDuration(110).start()
+            v.elevation = if (hasFocus) UiHelpers.dp(ctx, 8).toFloat() else 0f
         }
 
         val posterView = ImageView(ctx).apply {
