@@ -59,8 +59,9 @@ jobs:
               echo "::error::OPENMOVIES_KEYSTORE_BASE64 is not valid base64. Copy only the raw base64 output of openmovies-release.jks (no prompt, quotes, or extra text)."
               exit 1
             fi
-            if ! keytool -list -keystore "${{ runner.temp }}/release.jks" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null 2>&1; then
-              echo "::error::Decoded release.jks could not be read with the provided OPENMOVIES_KEYSTORE_PASSWORD / OPENMOVIES_KEY_ALIAS. Re-copy the full base64 output of openmovies-release.jks (not a truncated line) and verify your password and alias."
+            if ! KEYTOOL_ERR="$(keytool -list -keystore "${{ runner.temp }}/release.jks" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" 2>&1 >/dev/null)"; then
+              KS_BYTES="$(wc -c < "${{ runner.temp }}/release.jks" | tr -d ' ')"
+              echo "::error::Keystore check failed (decoded ${KS_BYTES} bytes, alias='${KEY_ALIAS}'): ${KEYTOOL_ERR}"
               exit 1
             fi
             echo "OPENMOVIES_KEYSTORE_PATH=${{ runner.temp }}/release.jks" >> "$GITHUB_ENV"
