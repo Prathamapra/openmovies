@@ -112,11 +112,11 @@ const MOVIE_STREAM_SOURCES: MovieStreamSource[] = [
         : null,
   },
   {
-    id: '2embed',
-    label: 'Server 3 · 2Embed',
+    id: '111movies',
+    label: 'Server 3 · 111Movies',
     getUrl: ({ imdbId, tmdbId }) => {
       const id = pickImdbOrTmdb(imdbId, tmdbId);
-      return id ? `https://www.2embed.cc/embed/${encodeURIComponent(id)}` : null;
+      return id ? `https://111movies.net/movie/${encodeURIComponent(id)}` : null;
     },
   },
   {
@@ -136,11 +136,11 @@ const MOVIE_STREAM_SOURCES: MovieStreamSource[] = [
     },
   },
   {
-    id: '111movies',
-    label: 'Server 6 · 111Movies',
+    id: '2embed',
+    label: 'Server 6 · 2Embed',
     getUrl: ({ imdbId, tmdbId }) => {
       const id = pickImdbOrTmdb(imdbId, tmdbId);
-      return id ? `https://111movies.net/movie/${encodeURIComponent(id)}` : null;
+      return id ? `https://www.2embed.cc/embed/${encodeURIComponent(id)}` : null;
     },
   },
   {

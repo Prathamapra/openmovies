@@ -89,6 +89,17 @@ jobs:
           echo "OPENMOVIES_VERSION_CODE=$((RUN_NUMBER + 2))" >> "$GITHUB_ENV"
           echo "OPENMOVIES_VERSION_NAME=2.0.${RUN_NUMBER}" >> "$GITHUB_ENV"
 
+      - name: Bundle Doto dot-matrix font for Nothing theme
+        run: |
+          mkdir -p android/app/src/main/assets/fonts
+          curl -fSL --retry 2 --max-time 20 \
+            "https://raw.githubusercontent.com/google/fonts/main/ofl/doto/Doto%5BROND%2Cwght%5D.ttf" \
+            -o android/app/src/main/assets/fonts/doto.ttf || true
+          if [ -f android/app/src/main/assets/fonts/doto.ttf ]; then
+            SIZE="$(wc -c < android/app/src/main/assets/fonts/doto.ttf | tr -d ' ')"
+            if [ "$SIZE" -lt 10000 ]; then rm -f android/app/src/main/assets/fonts/doto.ttf; fi
+          fi
+
       - name: Build signed OpenMovies.apk
         working-directory: android
         run: |

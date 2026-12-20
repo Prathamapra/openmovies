@@ -172,6 +172,8 @@ data class DownloadRecord(
     val title: String,
     val statusText: String,
     val isSuccessful: Boolean,
+    val isActive: Boolean = false,
+    val isFailed: Boolean = false,
     val localUri: String?,
     val mimeType: String?
 )
@@ -780,10 +782,10 @@ object StreamSources {
     val MOVIE_SERVERS = listOf(
         StreamServer("vidrift-movie", "Server 1 · Vidrift", requiresTmdb = true),
         StreamServer("apiplayer-movie", "Server 2 · ApiPlayer", requiresTmdb = true),
-        StreamServer("2embed", "Server 3 · 2Embed"),
+        StreamServer("111movies", "Server 3 · 111Movies"),
         StreamServer("vidsrc-mov", "Server 4 · VidSrc.mov"),
         StreamServer("vidsrc-buzz", "Server 5 · VidSrc.buzz"),
-        StreamServer("111movies", "Server 6 · 111Movies"),
+        StreamServer("2embed", "Server 6 · 2Embed"),
         StreamServer("multiembed-movie", "Server 7 · MultiEmbed")
     )
 

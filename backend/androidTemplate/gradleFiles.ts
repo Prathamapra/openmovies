@@ -115,6 +115,40 @@ dependencies {
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
 }
+
+// Bundle Google Fonts Doto variable typeface for authentic Nothing dot-matrix headings
+val fetchDotoFont = tasks.register("fetchDotoFont") {
+    val targetFile = layout.projectDirectory.file("src/main/assets/fonts/doto.ttf").asFile
+    outputs.file(targetFile)
+    doLast {
+        if (!targetFile.exists() || targetFile.length() < 10_000L) {
+            try {
+                targetFile.parentFile.mkdirs()
+                val fontUrl = java.net.URL(
+                    "https://raw.githubusercontent.com/google/fonts/main/ofl/doto/Doto%5BROND%2Cwght%5D.ttf"
+                )
+                val conn = fontUrl.openConnection() as java.net.HttpURLConnection
+                conn.connectTimeout = 8000
+                conn.readTimeout = 15000
+                conn.instanceFollowRedirects = true
+                if (conn.responseCode in 200..299) {
+                    val bytes = conn.inputStream.use { it.readBytes() }
+                    if (bytes.size > 10_000) {
+                        targetFile.writeBytes(bytes)
+                        logger.lifecycle("Bundled Doto dot-matrix font (\${bytes.size} bytes)")
+                    }
+                }
+                conn.disconnect()
+            } catch (e: Exception) {
+                logger.warn("Could not download Doto font during build (app will fetch at runtime or fall back): \${e.message}")
+            }
+        }
+    }
+}
+
+tasks.named("preBuild") {
+    dependsOn(fetchDotoFont)
+}
 `,
     },
     {

@@ -155,6 +155,8 @@ data class DownloadRecord(
     val title: String,
     val statusText: String,
     val isSuccessful: Boolean,
+    val isActive: Boolean = false,
+    val isFailed: Boolean = false,
     val localUri: String?,
     val mimeType: String?
 )

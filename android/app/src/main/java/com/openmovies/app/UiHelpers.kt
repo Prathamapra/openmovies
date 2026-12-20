@@ -18,7 +18,10 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -33,7 +36,11 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.recyclerview.widget.RecyclerView
 import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.Locale
+import java.util.concurrent.Executors
 
 object UiHelpers {
 
@@ -55,6 +62,86 @@ object UiHelpers {
     var COLOR_TEXT_MUTED: String = "#999999"
     var COLOR_HINT: String = "#737373"
     var COLOR_DOT: String = "#1FFFFFFF"
+    var DOT_TYPEFACE: Typeface? = null
+    const val TAG_DOT_HEADING: String = "om_dot_heading"
+    private const val DOTO_FONT_URL =
+        "https://raw.githubusercontent.com/google/fonts/main/ofl/doto/Doto%5BROND%2Cwght%5D.ttf"
+    @Volatile
+    private var dotFontFetching: Boolean = false
+    private val fontExecutor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    fun initFonts(context: Context, onLoaded: (() -> Unit)? = null) {
+        if (DOT_TYPEFACE != null) {
+            onLoaded?.invoke()
+            return
+        }
+        val appCtx = context.applicationContext
+        // 1. Try bundled asset font (compiled into APK by Gradle / GitHub Actions)
+        val fromAssets = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Typeface.Builder(appCtx.assets, "fonts/doto.ttf")
+                    .setFontVariationSettings("'ROND' 100, 'wght' 700")
+                    .build()
+            } else {
+                Typeface.createFromAsset(appCtx.assets, "fonts/doto.ttf")
+            }
+        }.getOrNull()
+        if (fromAssets != null) {
+            DOT_TYPEFACE = fromAssets
+            onLoaded?.invoke()
+            return
+        }
+        // 2. Try cached font downloaded previously on device
+        val cachedFile = File(appCtx.filesDir, "fonts/doto.ttf")
+        if (cachedFile.exists() && cachedFile.length() > 10_000L) {
+            val fromFile = loadTypefaceFromFile(cachedFile)
+            if (fromFile != null) {
+                DOT_TYPEFACE = fromFile
+                onLoaded?.invoke()
+                return
+            }
+        }
+        // 3. Download once in background if missing
+        if (dotFontFetching) return
+        dotFontFetching = true
+        fontExecutor.execute {
+            try {
+                cachedFile.parentFile?.mkdirs()
+                val conn = (URL(DOTO_FONT_URL).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 8000
+                    readTimeout = 15000
+                    instanceFollowRedirects = true
+                }
+                if (conn.responseCode in 200..299) {
+                    val bytes = conn.inputStream.use { it.readBytes() }
+                    if (bytes.size > 10_000) {
+                        cachedFile.writeBytes(bytes)
+                        val loaded = loadTypefaceFromFile(cachedFile)
+                        if (loaded != null) {
+                            DOT_TYPEFACE = loaded
+                            mainHandler.post { onLoaded?.invoke() }
+                        }
+                    }
+                }
+                conn.disconnect()
+            } catch (_: Exception) {
+                // Gracefully fall back to monospace
+            } finally {
+                dotFontFetching = false
+            }
+        }
+    }
+
+    private fun loadTypefaceFromFile(file: File): Typeface? = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Typeface.Builder(file)
+                .setFontVariationSettings("'ROND' 100, 'wght' 700")
+                .build()
+        } else {
+            Typeface.createFromFile(file)
+        }
+    }.getOrNull()
 
     fun applySavedTheme(context: Context) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -151,7 +238,28 @@ object UiHelpers {
     }
 
     fun headingTypeface(): Typeface =
+        if (IS_NOTHING_THEME) (DOT_TYPEFACE ?: Typeface.MONOSPACE) else Typeface.SANS_SERIF
+
+    fun monoTypeface(): Typeface =
         if (IS_NOTHING_THEME) Typeface.MONOSPACE else Typeface.SANS_SERIF
+
+    fun markDotHeading(tv: TextView, bold: Boolean = true) {
+        tv.tag = TAG_DOT_HEADING
+        tv.setTypeface(headingTypeface(), if (bold) Typeface.BOLD else Typeface.NORMAL)
+    }
+
+    fun refreshDotHeadings(root: View?) {
+        if (root == null) return
+        if (root is TextView && root.tag == TAG_DOT_HEADING) {
+            val style = root.typeface?.style ?: Typeface.BOLD
+            root.setTypeface(headingTypeface(), style)
+        }
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) {
+                refreshDotHeadings(root.getChildAt(i))
+            }
+        }
+    }
 
     fun cardRadiusDp(): Int = if (IS_NOTHING_THEME) 4 else 12
     fun heroRadiusDp(): Int = if (IS_NOTHING_THEME) 6 else 16
@@ -284,7 +392,7 @@ object UiHelpers {
     ): TextView = TextView(context).apply {
         text = if (IS_NOTHING_THEME) label.uppercase(Locale.US) else label
         setTextSize(TypedValue.COMPLEX_UNIT_SP, if (IS_NOTHING_THEME) 11f else 12f)
-        setTypeface(headingTypeface(), if (selected) Typeface.BOLD else Typeface.NORMAL)
+        setTypeface(monoTypeface(), if (selected) Typeface.BOLD else Typeface.NORMAL)
         letterSpacing = if (IS_NOTHING_THEME) 0.04f else 0f
         setTextColor(if (selected) Color.WHITE else Color.parseColor(COLOR_TEXT_SECONDARY))
         background = roundedBg(
@@ -420,12 +528,19 @@ object UiHelpers {
                     else -> "Queued"
                 }
 
+                val isActive = status == DownloadManager.STATUS_PENDING ||
+                    status == DownloadManager.STATUS_RUNNING ||
+                    status == DownloadManager.STATUS_PAUSED
+                val isFailed = status == DownloadManager.STATUS_FAILED
+
                 list.add(
                     DownloadRecord(
                         id = id,
                         title = title,
                         statusText = statusText,
                         isSuccessful = status == DownloadManager.STATUS_SUCCESSFUL,
+                        isActive = isActive,
+                        isFailed = isFailed,
                         localUri = localUri,
                         mimeType = mime
                     )
@@ -433,6 +548,11 @@ object UiHelpers {
             }
         }
         return list
+    }
+
+    fun cancelOrRemoveDownload(context: Context, downloadId: Long): Int {
+        val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        return runCatching { dm.remove(downloadId) }.getOrDefault(0)
     }
 
     fun openDownloadedFile(context: Context, record: DownloadRecord) {
@@ -522,7 +642,7 @@ class MediaAdapter(
 
         val badgeView = TextView(ctx).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+            setTypeface(UiHelpers.monoTypeface(), Typeface.BOLD)
             setTextColor(Color.WHITE)
             background = UiHelpers.roundedBg(
                 if (UiHelpers.IS_NOTHING_THEME) "#D9000000" else "#CC070709",
@@ -546,7 +666,7 @@ class MediaAdapter(
         val titleView = TextView(ctx).apply {
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+            setTypeface(UiHelpers.monoTypeface(), Typeface.BOLD)
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             setPadding(0, UiHelpers.dp(ctx, 6), 0, 0)

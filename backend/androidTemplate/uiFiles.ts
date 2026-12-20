@@ -21,7 +21,10 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -36,7 +39,11 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.recyclerview.widget.RecyclerView
 import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.Locale
+import java.util.concurrent.Executors
 
 object UiHelpers {
 
@@ -58,6 +65,86 @@ object UiHelpers {
     var COLOR_TEXT_MUTED: String = "#999999"
     var COLOR_HINT: String = "#737373"
     var COLOR_DOT: String = "#1FFFFFFF"
+    var DOT_TYPEFACE: Typeface? = null
+    const val TAG_DOT_HEADING: String = "om_dot_heading"
+    private const val DOTO_FONT_URL =
+        "https://raw.githubusercontent.com/google/fonts/main/ofl/doto/Doto%5BROND%2Cwght%5D.ttf"
+    @Volatile
+    private var dotFontFetching: Boolean = false
+    private val fontExecutor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    fun initFonts(context: Context, onLoaded: (() -> Unit)? = null) {
+        if (DOT_TYPEFACE != null) {
+            onLoaded?.invoke()
+            return
+        }
+        val appCtx = context.applicationContext
+        // 1. Try bundled asset font (compiled into APK by Gradle / GitHub Actions)
+        val fromAssets = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Typeface.Builder(appCtx.assets, "fonts/doto.ttf")
+                    .setFontVariationSettings("'ROND' 100, 'wght' 700")
+                    .build()
+            } else {
+                Typeface.createFromAsset(appCtx.assets, "fonts/doto.ttf")
+            }
+        }.getOrNull()
+        if (fromAssets != null) {
+            DOT_TYPEFACE = fromAssets
+            onLoaded?.invoke()
+            return
+        }
+        // 2. Try cached font downloaded previously on device
+        val cachedFile = File(appCtx.filesDir, "fonts/doto.ttf")
+        if (cachedFile.exists() && cachedFile.length() > 10_000L) {
+            val fromFile = loadTypefaceFromFile(cachedFile)
+            if (fromFile != null) {
+                DOT_TYPEFACE = fromFile
+                onLoaded?.invoke()
+                return
+            }
+        }
+        // 3. Download once in background if missing
+        if (dotFontFetching) return
+        dotFontFetching = true
+        fontExecutor.execute {
+            try {
+                cachedFile.parentFile?.mkdirs()
+                val conn = (URL(DOTO_FONT_URL).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 8000
+                    readTimeout = 15000
+                    instanceFollowRedirects = true
+                }
+                if (conn.responseCode in 200..299) {
+                    val bytes = conn.inputStream.use { it.readBytes() }
+                    if (bytes.size > 10_000) {
+                        cachedFile.writeBytes(bytes)
+                        val loaded = loadTypefaceFromFile(cachedFile)
+                        if (loaded != null) {
+                            DOT_TYPEFACE = loaded
+                            mainHandler.post { onLoaded?.invoke() }
+                        }
+                    }
+                }
+                conn.disconnect()
+            } catch (_: Exception) {
+                // Gracefully fall back to monospace
+            } finally {
+                dotFontFetching = false
+            }
+        }
+    }
+
+    private fun loadTypefaceFromFile(file: File): Typeface? = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Typeface.Builder(file)
+                .setFontVariationSettings("'ROND' 100, 'wght' 700")
+                .build()
+        } else {
+            Typeface.createFromFile(file)
+        }
+    }.getOrNull()
 
     fun applySavedTheme(context: Context) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -154,7 +241,28 @@ object UiHelpers {
     }
 
     fun headingTypeface(): Typeface =
+        if (IS_NOTHING_THEME) (DOT_TYPEFACE ?: Typeface.MONOSPACE) else Typeface.SANS_SERIF
+
+    fun monoTypeface(): Typeface =
         if (IS_NOTHING_THEME) Typeface.MONOSPACE else Typeface.SANS_SERIF
+
+    fun markDotHeading(tv: TextView, bold: Boolean = true) {
+        tv.tag = TAG_DOT_HEADING
+        tv.setTypeface(headingTypeface(), if (bold) Typeface.BOLD else Typeface.NORMAL)
+    }
+
+    fun refreshDotHeadings(root: View?) {
+        if (root == null) return
+        if (root is TextView && root.tag == TAG_DOT_HEADING) {
+            val style = root.typeface?.style ?: Typeface.BOLD
+            root.setTypeface(headingTypeface(), style)
+        }
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) {
+                refreshDotHeadings(root.getChildAt(i))
+            }
+        }
+    }
 
     fun cardRadiusDp(): Int = if (IS_NOTHING_THEME) 4 else 12
     fun heroRadiusDp(): Int = if (IS_NOTHING_THEME) 6 else 16
@@ -287,7 +395,7 @@ object UiHelpers {
     ): TextView = TextView(context).apply {
         text = if (IS_NOTHING_THEME) label.uppercase(Locale.US) else label
         setTextSize(TypedValue.COMPLEX_UNIT_SP, if (IS_NOTHING_THEME) 11f else 12f)
-        setTypeface(headingTypeface(), if (selected) Typeface.BOLD else Typeface.NORMAL)
+        setTypeface(monoTypeface(), if (selected) Typeface.BOLD else Typeface.NORMAL)
         letterSpacing = if (IS_NOTHING_THEME) 0.04f else 0f
         setTextColor(if (selected) Color.WHITE else Color.parseColor(COLOR_TEXT_SECONDARY))
         background = roundedBg(
@@ -423,12 +531,19 @@ object UiHelpers {
                     else -> "Queued"
                 }
 
+                val isActive = status == DownloadManager.STATUS_PENDING ||
+                    status == DownloadManager.STATUS_RUNNING ||
+                    status == DownloadManager.STATUS_PAUSED
+                val isFailed = status == DownloadManager.STATUS_FAILED
+
                 list.add(
                     DownloadRecord(
                         id = id,
                         title = title,
                         statusText = statusText,
                         isSuccessful = status == DownloadManager.STATUS_SUCCESSFUL,
+                        isActive = isActive,
+                        isFailed = isFailed,
                         localUri = localUri,
                         mimeType = mime
                     )
@@ -436,6 +551,11 @@ object UiHelpers {
             }
         }
         return list
+    }
+
+    fun cancelOrRemoveDownload(context: Context, downloadId: Long): Int {
+        val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        return runCatching { dm.remove(downloadId) }.getOrDefault(0)
     }
 
     fun openDownloadedFile(context: Context, record: DownloadRecord) {
@@ -525,7 +645,7 @@ class MediaAdapter(
 
         val badgeView = TextView(ctx).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+            setTypeface(UiHelpers.monoTypeface(), Typeface.BOLD)
             setTextColor(Color.WHITE)
             background = UiHelpers.roundedBg(
                 if (UiHelpers.IS_NOTHING_THEME) "#D9000000" else "#CC070709",
@@ -549,7 +669,7 @@ class MediaAdapter(
         val titleView = TextView(ctx).apply {
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+            setTypeface(UiHelpers.monoTypeface(), Typeface.BOLD)
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             setPadding(0, UiHelpers.dp(ctx, 6), 0, 0)
@@ -618,15 +738,20 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import androidx.core.graphics.PathParser
 import android.text.InputType
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import kotlin.math.abs
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -667,12 +792,41 @@ class MainActivity : AppCompatActivity() {
     private lateinit var libraryScroll: ScrollView
 
     // Home widgets
-    private var heroItem: MediaItem = CuratedCatalog.HERO_MOVIE
+    private var heroSlides: List<MediaItem> = emptyList()
+    private var heroIndex: Int = 0
+    private var heroItem: MediaItem? = null
+    private lateinit var heroContentLayer: LinearLayout
+    private lateinit var heroSkeletonLayer: LinearLayout
     private lateinit var heroBackdrop: ImageView
+    private lateinit var heroLabel: TextView
     private lateinit var heroTitle: TextView
     private lateinit var heroMeta: TextView
     private lateinit var heroSynopsis: TextView
     private lateinit var heroSaveBtn: Button
+    private lateinit var heroPrevBtn: TextView
+    private lateinit var heroNextBtn: TextView
+    private lateinit var heroDotsRow: LinearLayout
+    private val uiHandler = Handler(Looper.getMainLooper())
+    private val heroAutoRunnable = object : Runnable {
+        override fun run() {
+            if (heroSlides.size > 1 && currentTabId == TAB_HOME) {
+                heroIndex = (heroIndex + 1) % heroSlides.size
+                bindHeroSlide(heroIndex)
+            }
+            uiHandler.postDelayed(this, 6000L)
+        }
+    }
+    private val downloadPollRunnable = object : Runnable {
+        override fun run() {
+            if (currentTabId == TAB_LIBRARY) {
+                val active = UiHelpers.queryDeviceDownloads(this@MainActivity).any { it.isActive }
+                refreshLibraryDownloadsOnly()
+                if (active) {
+                    uiHandler.postDelayed(this, 2000L)
+                }
+            }
+        }
+    }
     private lateinit var continueSection: LinearLayout
     private lateinit var continueAdapter: MediaAdapter
     private lateinit var trendingMoviesAdapter: MediaAdapter
@@ -681,14 +835,22 @@ class MainActivity : AppCompatActivity() {
     private lateinit var topRatedAdapter: MediaAdapter
 
     // Discover widgets
-    private var discoverType = "movie"
-    private var discoverFeed = "trending"
-    private var discoverLang = "All"
+    private var discoverType = "all"
+    private var discoverFeed = "all"
+    private var discoverGenre = "All"
+    private var discoverLang = "All Languages"
     private var discoverRegion = "all"
+    private var discoverEra = "all"
+    private var discoverSort = "popular"
+    private val discoverMovieFeeds = mutableMapOf<String, List<MediaItem>>()
+    private val discoverTvFeeds = mutableMapOf<String, List<MediaItem>>()
+    private var discoverRegionalItems: List<MediaItem> = emptyList()
     private lateinit var discoverFiltersContainer: LinearLayout
     private lateinit var discoverAdapter: MediaAdapter
     private lateinit var discoverProgress: ProgressBar
     private lateinit var discoverStatusText: TextView
+    private lateinit var discoverResetBtn: TextView
+    private lateinit var discoverEmptyView: LinearLayout
 
     // Anime widgets
     private var animeFeed = "trending"
@@ -731,6 +893,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         UiHelpers.applySavedTheme(this)
+        UiHelpers.initFonts(this) {
+            UiHelpers.refreshDotHeadings(window.decorView)
+        }
         setTheme(if (UiHelpers.IS_DARK_MODE) R.style.Theme_OpenMovies_Dark else R.style.Theme_OpenMovies_Light)
         super.onCreate(savedInstanceState)
 
@@ -757,12 +922,6 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            insets
-        }
-
         // Top App Header
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -777,9 +936,9 @@ class MainActivity : AppCompatActivity() {
         val brandText = TextView(this).apply {
             text = if (UiHelpers.IS_NOTHING_THEME) "OPEN MOVIES" else "Open Movies"
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
-            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
-            letterSpacing = if (UiHelpers.IS_NOTHING_THEME) 0.08f else 0.0f
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (UiHelpers.IS_NOTHING_THEME) 17.5f else 16f)
+            UiHelpers.markDotHeading(this, bold = true)
+            letterSpacing = if (UiHelpers.IS_NOTHING_THEME) 0.06f else 0.0f
             isSingleLine = true
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
@@ -788,7 +947,7 @@ class MainActivity : AppCompatActivity() {
             text = if (nothingOn) "● NOTHING" else "○ CLASSIC"
             setTextColor(Color.parseColor(if (nothingOn) UiHelpers.COLOR_TEXT else UiHelpers.COLOR_TEXT_SECONDARY))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+            setTypeface(UiHelpers.monoTypeface(), Typeface.BOLD)
             letterSpacing = if (nothingOn) 0.06f else 0.01f
             isSingleLine = true
             background = UiHelpers.roundedBg(
@@ -879,12 +1038,36 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
+        val bottomDivider = UiHelpers.dottedDivider(this)
         root.addView(header)
         root.addView(UiHelpers.dottedDivider(this))
         root.addView(contentHost)
-        root.addView(UiHelpers.dottedDivider(this))
+        root.addView(bottomDivider)
         root.addView(bottomNav)
+
+        // Apply system bar insets ONCE (prevents BottomNavigationView double-padding gap on phones)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            val imeVisible = ime.bottom > bars.bottom
+            v.setPadding(bars.left, bars.top, bars.right, 0)
+            if (imeVisible) {
+                bottomNav.visibility = View.GONE
+                bottomDivider.visibility = View.GONE
+                contentHost.setPadding(0, 0, 0, ime.bottom)
+            } else {
+                bottomNav.visibility = View.VISIBLE
+                bottomDivider.visibility = View.VISIBLE
+                contentHost.setPadding(0, 0, 0, 0)
+                bottomNav.setPadding(0, 0, 0, bars.bottom)
+            }
+            WindowInsetsCompat.CONSUMED
+        }
+
         setContentView(root)
+        ViewCompat.requestApplyInsets(root)
 
         showTab(currentTabId)
         loadHomeData(forceRefresh = false)
@@ -895,6 +1078,36 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         refreshLibraryAndContinue()
+        startHeroAutoAdvance()
+        scheduleDownloadPollingIfNeeded()
+    }
+
+    override fun onPause() {
+        uiHandler.removeCallbacks(heroAutoRunnable)
+        uiHandler.removeCallbacks(downloadPollRunnable)
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        uiHandler.removeCallbacksAndMessages(null)
+        super.onDestroy()
+    }
+
+    private fun startHeroAutoAdvance() {
+        uiHandler.removeCallbacks(heroAutoRunnable)
+        if (heroSlides.size > 1 && currentTabId == TAB_HOME) {
+            uiHandler.postDelayed(heroAutoRunnable, 6000L)
+        }
+    }
+
+    private fun scheduleDownloadPollingIfNeeded() {
+        uiHandler.removeCallbacks(downloadPollRunnable)
+        if (currentTabId == TAB_LIBRARY) {
+            val hasActive = UiHelpers.queryDeviceDownloads(this).any { it.isActive }
+            if (hasActive) {
+                uiHandler.postDelayed(downloadPollRunnable, 2000L)
+            }
+        }
     }
 
     private fun showTab(tabId: Int) {
@@ -907,6 +1120,8 @@ class MainActivity : AppCompatActivity() {
         if (tabId == TAB_LIBRARY || tabId == TAB_HOME) {
             refreshLibraryAndContinue()
         }
+        if (tabId == TAB_HOME) startHeroAutoAdvance() else uiHandler.removeCallbacks(heroAutoRunnable)
+        scheduleDownloadPollingIfNeeded()
     }
 
     private fun openPlayer(item: MediaItem) {
@@ -932,13 +1147,13 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, 0, 0, UiHelpers.dp(this@MainActivity, 24))
         }
 
-        // Hero Spotlight Card
+        // Hero Spotlight 4-Poster Carousel Card (skeleton until live/cached data loads — no Interstellar flash)
         val heroFrame = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                UiHelpers.dp(this@MainActivity, 290)
+                UiHelpers.dp(this@MainActivity, 320)
             ).apply {
-                setMargins(UiHelpers.dp(this@MainActivity, 14), UiHelpers.dp(this@MainActivity, 8), UiHelpers.dp(this@MainActivity, 14), UiHelpers.dp(this@MainActivity, 18))
+                setMargins(UiHelpers.dp(this@MainActivity, 14), UiHelpers.dp(this@MainActivity, 8), UiHelpers.dp(this@MainActivity, 14), UiHelpers.dp(this@MainActivity, 10))
             }
             background = UiHelpers.roundedBg(
                 UiHelpers.COLOR_SURFACE,
@@ -960,7 +1175,7 @@ class MainActivity : AppCompatActivity() {
         val heroScrim = View(this).apply {
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.parseColor("#33070709"), Color.parseColor("#EE070709"))
+                intArrayOf(Color.parseColor("#33070709"), Color.parseColor("#F0070709"))
             )
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
@@ -968,8 +1183,45 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        val heroInfo = LinearLayout(this).apply {
+        // Loading Skeleton Layer (shown until live/cached hero slides arrive)
+        heroSkeletonLayer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            gravity = Gravity.BOTTOM
+            setPadding(UiHelpers.dp(this@MainActivity, 16), UiHelpers.dp(this@MainActivity, 16), UiHelpers.dp(this@MainActivity, 16), UiHelpers.dp(this@MainActivity, 18))
+            setBackgroundColor(Color.parseColor(UiHelpers.COLOR_SURFACE_ALT))
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            fun skelBar(widthDp: Int, heightDp: Int, bottomMarginDp: Int, colorHex: String = UiHelpers.COLOR_BORDER): View =
+                View(this@MainActivity).apply {
+                    background = UiHelpers.roundedBg(colorHex, 4, this@MainActivity)
+                    layoutParams = LinearLayout.LayoutParams(
+                        if (widthDp <= 0) LinearLayout.LayoutParams.MATCH_PARENT else UiHelpers.dp(this@MainActivity, widthDp),
+                        UiHelpers.dp(this@MainActivity, heightDp)
+                    ).apply { setMargins(0, 0, 0, UiHelpers.dp(this@MainActivity, bottomMarginDp)) }
+                }
+            addView(skelBar(110, 12, 10))
+            addView(skelBar(220, 26, 10))
+            addView(skelBar(0, 12, 6))
+            addView(skelBar(180, 12, 16))
+            val btnRow = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL }
+            btnRow.addView(View(this@MainActivity).apply {
+                background = UiHelpers.roundedBg(UiHelpers.COLOR_ACCENT_TINT, UiHelpers.btnRadiusDp(), this@MainActivity)
+                layoutParams = LinearLayout.LayoutParams(UiHelpers.dp(this@MainActivity, 122), UiHelpers.dp(this@MainActivity, 38)).apply {
+                    setMargins(0, 0, UiHelpers.dp(this@MainActivity, 10), 0)
+                }
+            })
+            btnRow.addView(View(this@MainActivity).apply {
+                background = UiHelpers.roundedBg(UiHelpers.COLOR_BORDER, UiHelpers.btnRadiusDp(), this@MainActivity)
+                layoutParams = LinearLayout.LayoutParams(UiHelpers.dp(this@MainActivity, 114), UiHelpers.dp(this@MainActivity, 38))
+            })
+            addView(btnRow)
+        }
+
+        heroContentLayer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
             setPadding(UiHelpers.dp(this@MainActivity, 16), UiHelpers.dp(this@MainActivity, 16), UiHelpers.dp(this@MainActivity, 16), UiHelpers.dp(this@MainActivity, 16))
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
@@ -978,14 +1230,22 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
+        heroLabel = TextView(this).apply {
+            setTextColor(Color.parseColor(UiHelpers.COLOR_ACCENT))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            setTypeface(UiHelpers.monoTypeface(), Typeface.BOLD)
+            letterSpacing = 0.08f
+            setPadding(0, 0, 0, UiHelpers.dp(this@MainActivity, 2))
+        }
         heroMeta = TextView(this).apply {
             setTextColor(Color.parseColor("#E4E4E7"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTypeface(UiHelpers.monoTypeface(), Typeface.NORMAL)
         }
         heroTitle = TextView(this).apply {
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (UiHelpers.IS_NOTHING_THEME) 20.5f else 22f)
-            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (UiHelpers.IS_NOTHING_THEME) 23f else 22f)
+            UiHelpers.markDotHeading(this, bold = true)
             letterSpacing = if (UiHelpers.IS_NOTHING_THEME) 0.04f else 0f
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
@@ -993,7 +1253,7 @@ class MainActivity : AppCompatActivity() {
         }
         heroSynopsis = TextView(this).apply {
             setTextColor(Color.parseColor("#D4D4D8"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
         }
@@ -1006,42 +1266,122 @@ class MainActivity : AppCompatActivity() {
             text = if (UiHelpers.IS_NOTHING_THEME) "▶ WATCH NOW" else "▶ Watch Now"
             isAllCaps = false
             setTextColor(Color.WHITE)
-            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
-            textSize = if (UiHelpers.IS_NOTHING_THEME) 12f else 13f
+            setTypeface(UiHelpers.monoTypeface(), Typeface.BOLD)
+            textSize = if (UiHelpers.IS_NOTHING_THEME) 11.5f else 13f
             background = UiHelpers.roundedBg(UiHelpers.COLOR_ACCENT, UiHelpers.btnRadiusDp(), this@MainActivity)
-            setPadding(UiHelpers.dp(this@MainActivity, 18), 0, UiHelpers.dp(this@MainActivity, 18), 0)
+            setPadding(UiHelpers.dp(this@MainActivity, 16), 0, UiHelpers.dp(this@MainActivity, 16), 0)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiHelpers.dp(this@MainActivity, 40)).apply {
                 setMargins(0, 0, UiHelpers.dp(this@MainActivity, 10), 0)
             }
-            setOnClickListener { openPlayer(heroItem) }
+            setOnClickListener { heroItem?.let(::openPlayer) }
         }
         heroSaveBtn = Button(this).apply {
             text = if (UiHelpers.IS_NOTHING_THEME) "+ WATCHLIST" else "+ Watchlist"
             isAllCaps = false
             setTextColor(Color.WHITE)
-            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
-            textSize = if (UiHelpers.IS_NOTHING_THEME) 12f else 13f
+            setTypeface(UiHelpers.monoTypeface(), Typeface.BOLD)
+            textSize = if (UiHelpers.IS_NOTHING_THEME) 11.5f else 13f
             background = UiHelpers.roundedBg("#CC0A0A0A", UiHelpers.btnRadiusDp(), this@MainActivity, "#66FFFFFF")
             setPadding(UiHelpers.dp(this@MainActivity, 14), 0, UiHelpers.dp(this@MainActivity, 14), 0)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiHelpers.dp(this@MainActivity, 40))
             setOnClickListener {
-                userStore.toggleWatchlist(heroItem)
-                bindHero(heroItem)
+                val item = heroItem ?: return@setOnClickListener
+                userStore.toggleWatchlist(item)
+                bindHeroSlide(heroIndex)
                 refreshLibraryAndContinue()
             }
         }
         heroBtns.addView(watchBtn)
         heroBtns.addView(heroSaveBtn)
 
-        heroInfo.addView(heroMeta)
-        heroInfo.addView(heroTitle)
-        heroInfo.addView(heroSynopsis)
-        heroInfo.addView(heroBtns)
+        heroContentLayer.addView(heroLabel)
+        heroContentLayer.addView(heroMeta)
+        heroContentLayer.addView(heroTitle)
+        heroContentLayer.addView(heroSynopsis)
+        heroContentLayer.addView(heroBtns)
+
+        // Prev / Next arrow controls overlaid cleanly on top corners of hero
+        fun makeArrowBtn(label: String, gravityFlag: Int, delta: Int): TextView = TextView(this).apply {
+            text = label
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+            background = UiHelpers.roundedBg("#99000000", UiHelpers.btnRadiusDp(), this@MainActivity, "#4DFFFFFF")
+            val sz = UiHelpers.dp(this@MainActivity, 32)
+            layoutParams = FrameLayout.LayoutParams(sz, sz, gravityFlag).apply {
+                setMargins(UiHelpers.dp(this@MainActivity, 10), UiHelpers.dp(this@MainActivity, 10), UiHelpers.dp(this@MainActivity, 10), 0)
+            }
+            setOnClickListener {
+                if (heroSlides.size > 1) {
+                    heroIndex = (heroIndex + delta + heroSlides.size) % heroSlides.size
+                    bindHeroSlide(heroIndex)
+                    startHeroAutoAdvance()
+                }
+            }
+        }
+        heroPrevBtn = makeArrowBtn("‹", Gravity.TOP or Gravity.END, -1).apply {
+            (layoutParams as FrameLayout.LayoutParams).setMargins(0, UiHelpers.dp(this@MainActivity, 10), UiHelpers.dp(this@MainActivity, 48), 0)
+        }
+        heroNextBtn = makeArrowBtn("›", Gravity.TOP or Gravity.END, 1)
+
+        // Horizontal swipe gesture on hero card (does not interfere with vertical scrolling)
+        val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
+        var startX = 0f
+        var startY = 0f
+        heroFrame.setOnTouchListener { v, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    startX = ev.x
+                    startY = ev.y
+                    uiHandler.removeCallbacks(heroAutoRunnable)
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = ev.x - startX
+                    val dy = ev.y - startY
+                    if (abs(dx) > touchSlop && abs(dx) > abs(dy) * 1.2f) {
+                        v.parent?.requestDisallowInterceptTouchEvent(true)
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    v.parent?.requestDisallowInterceptTouchEvent(false)
+                    val dx = ev.x - startX
+                    val dy = ev.y - startY
+                    if (heroSlides.size > 1 && abs(dx) > touchSlop * 2 && abs(dx) > abs(dy) * 1.4f) {
+                        heroIndex = if (dx < 0) (heroIndex + 1) % heroSlides.size else (heroIndex - 1 + heroSlides.size) % heroSlides.size
+                        bindHeroSlide(heroIndex)
+                    } else if (abs(dx) < touchSlop && abs(dy) < touchSlop) {
+                        v.performClick()
+                    }
+                    startHeroAutoAdvance()
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    v.parent?.requestDisallowInterceptTouchEvent(false)
+                    startHeroAutoAdvance()
+                    false
+                }
+                else -> false
+            }
+        }
 
         heroFrame.addView(heroBackdrop)
         heroFrame.addView(heroScrim)
-        heroFrame.addView(heroInfo)
+        heroFrame.addView(heroContentLayer)
+        heroFrame.addView(heroSkeletonLayer)
+        heroFrame.addView(heroPrevBtn)
+        heroFrame.addView(heroNextBtn)
         body.addView(heroFrame)
+
+        // Slide indicator bar row below hero
+        heroDotsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, 0, 0, UiHelpers.dp(this@MainActivity, 14))
+        }
+        body.addView(heroDotsRow)
 
         // Carousels
         continueAdapter = MediaAdapter(posterLoader, isHorizontal = true, onClick = ::openPlayer)
@@ -1076,13 +1416,7 @@ class MainActivity : AppCompatActivity() {
             }
         )
 
-        // Render curated defaults immediately for zero-latency launch
-        bindHero(CuratedCatalog.HERO_MOVIE)
-        trendingMoviesAdapter.submitList(CuratedCatalog.SEED_MOVIES)
-        trendingTvAdapter.submitList(CuratedCatalog.SEED_TV_SHOWS)
-        trendingAnimeAdapter.submitList(CuratedCatalog.SEED_ANIME)
-        topRatedAdapter.submitList(CuratedCatalog.SEED_MOVIES)
-
+        // No Interstellar flash on startup — show hero skeleton until live/cached slides load
         scroll.addView(body)
         swipe.addView(scroll)
         return swipe
@@ -1193,9 +1527,9 @@ class MainActivity : AppCompatActivity() {
                 text = title
             }
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (UiHelpers.IS_NOTHING_THEME) 12.5f else 16.5f)
-            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
-            letterSpacing = if (UiHelpers.IS_NOTHING_THEME) 0.1f else 0f
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (UiHelpers.IS_NOTHING_THEME) 14f else 16.5f)
+            UiHelpers.markDotHeading(this, bold = true)
+            letterSpacing = if (UiHelpers.IS_NOTHING_THEME) 0.08f else 0f
             setPadding(0, 0, UiHelpers.dp(this@MainActivity, 14), UiHelpers.dp(this@MainActivity, 10))
         }
         val rv = RecyclerView(this).apply {
@@ -1210,8 +1544,26 @@ class MainActivity : AppCompatActivity() {
         return section
     }
 
-    private fun bindHero(item: MediaItem) {
+    private fun bindHeroSlide(index: Int) {
+        if (heroSlides.isEmpty()) {
+            heroSkeletonLayer.visibility = View.VISIBLE
+            heroContentLayer.visibility = View.GONE
+            heroPrevBtn.visibility = View.GONE
+            heroNextBtn.visibility = View.GONE
+            heroDotsRow.removeAllViews()
+            return
+        }
+        val safeIdx = ((index % heroSlides.size) + heroSlides.size) % heroSlides.size
+        heroIndex = safeIdx
+        val item = heroSlides[safeIdx]
         heroItem = item
+        heroSkeletonLayer.visibility = View.GONE
+        heroContentLayer.visibility = View.VISIBLE
+        val showNav = heroSlides.size > 1
+        heroPrevBtn.visibility = if (showNav) View.VISIBLE else View.GONE
+        heroNextBtn.visibility = if (showNav) View.VISIBLE else View.GONE
+
+        heroLabel.text = UiHelpers.formatHeading("Trending #\${safeIdx + 1} Worldwide")
         heroTitle.text = item.title
         val parts = listOfNotNull(
             item.year?.toString(),
@@ -1221,9 +1573,39 @@ class MainActivity : AppCompatActivity() {
         heroMeta.text = parts.joinToString(" · ")
         heroSynopsis.text = item.synopsis ?: "Stream ad-free across 7 servers or download directly to your phone."
         val saved = userStore.isSaved(item.imdbId)
-        heroSaveBtn.text = UiHelpers.formatHeading(if (saved) "✓ Saved" else "+ Watchlist")
+        heroSaveBtn.text = if (UiHelpers.IS_NOTHING_THEME) {
+            if (saved) "✓ SAVED" else "+ WATCHLIST"
+        } else {
+            if (saved) "✓ Saved" else "+ Watchlist"
+        }
         val fallback = "https://images.metahub.space/background/medium/\${item.imdbId}/img"
         posterLoader.load(item.backdropUrl ?: item.posterUrl, fallback, heroBackdrop)
+
+        heroDotsRow.removeAllViews()
+        if (showNav) {
+            heroSlides.forEachIndexed { idx, _ ->
+                val active = idx == safeIdx
+                val dot = View(this).apply {
+                    background = UiHelpers.roundedBg(
+                        fillHex = if (active) UiHelpers.COLOR_ACCENT else UiHelpers.COLOR_BORDER_STRONG,
+                        radiusDp = 2,
+                        context = this@MainActivity
+                    )
+                    layoutParams = LinearLayout.LayoutParams(
+                        UiHelpers.dp(this@MainActivity, if (active) 26 else 10),
+                        UiHelpers.dp(this@MainActivity, 4)
+                    ).apply {
+                        setMargins(UiHelpers.dp(this@MainActivity, 3), 0, UiHelpers.dp(this@MainActivity, 3), 0)
+                    }
+                    setOnClickListener {
+                        heroIndex = idx
+                        bindHeroSlide(idx)
+                        startHeroAutoAdvance()
+                    }
+                }
+                heroDotsRow.addView(dot)
+            }
+        }
     }
 
     private fun loadHomeData(forceRefresh: Boolean) {
@@ -1238,31 +1620,63 @@ class MainActivity : AppCompatActivity() {
             val tv = bundles[1]
             val anime = bundles[2]
             val top = bundles[3]
-            if (movies.isNotEmpty()) {
-                bindHero(movies.first())
-                trendingMoviesAdapter.submitList(movies.take(15))
-            }
-            if (tv.isNotEmpty()) trendingTvAdapter.submitList(tv.take(15))
-            if (anime.isNotEmpty()) trendingAnimeAdapter.submitList(anime.take(15))
-            if (top.isNotEmpty()) topRatedAdapter.submitList(top.take(15))
+            val featuredPool = if (movies.isNotEmpty()) movies else CuratedCatalog.SEED_MOVIES
+            heroSlides = featuredPool
+                .filter { !it.backdropUrl.isNullOrBlank() || !it.posterUrl.isNullOrBlank() }
+                .distinctBy { it.imdbId.lowercase(Locale.US) }
+                .take(4)
+            heroIndex = 0
+            bindHeroSlide(0)
+            startHeroAutoAdvance()
+
+            trendingMoviesAdapter.submitList((if (movies.isNotEmpty()) movies else CuratedCatalog.SEED_MOVIES).take(15))
+            trendingTvAdapter.submitList((if (tv.isNotEmpty()) tv else CuratedCatalog.SEED_TV_SHOWS).take(15))
+            trendingAnimeAdapter.submitList((if (anime.isNotEmpty()) anime else CuratedCatalog.SEED_ANIME).take(15))
+            topRatedAdapter.submitList((if (top.isNotEmpty()) top else CuratedCatalog.SEED_MOVIES).take(15))
             homeSwipe.isRefreshing = false
         }
     }
 
-    // ==================== DISCOVER TAB ====================
+    // ==================== DISCOVER TAB (Full Website Parity) ====================
 
     private fun buildDiscoverTab(): LinearLayout {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(UiHelpers.dp(this@MainActivity, 14), UiHelpers.dp(this@MainActivity, 8), UiHelpers.dp(this@MainActivity, 14), 0)
         }
+        val titleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, UiHelpers.dp(this@MainActivity, 8))
+        }
+        val discoverTitle = TextView(this).apply {
+            text = UiHelpers.formatHeading("Discover Movies & TV")
+            setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (UiHelpers.IS_NOTHING_THEME) 16f else 17f)
+            UiHelpers.markDotHeading(this, bold = true)
+            letterSpacing = if (UiHelpers.IS_NOTHING_THEME) 0.05f else 0f
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        discoverResetBtn = TextView(this).apply {
+            text = UiHelpers.formatHeading("Reset")
+            setTextColor(Color.parseColor(UiHelpers.COLOR_ACCENT))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTypeface(UiHelpers.monoTypeface(), Typeface.BOLD)
+            setPadding(UiHelpers.dp(this@MainActivity, 8), UiHelpers.dp(this@MainActivity, 4), UiHelpers.dp(this@MainActivity, 4), UiHelpers.dp(this@MainActivity, 4))
+            visibility = View.GONE
+            setOnClickListener { resetDiscoverFilters() }
+        }
+        titleRow.addView(discoverTitle)
+        titleRow.addView(discoverResetBtn)
+
         discoverFiltersContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
         discoverStatusText = TextView(this).apply {
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT_MUTED))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setPadding(0, UiHelpers.dp(this@MainActivity, 6), 0, UiHelpers.dp(this@MainActivity, 6))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTypeface(UiHelpers.monoTypeface(), Typeface.NORMAL)
+            setPadding(0, UiHelpers.dp(this@MainActivity, 4), 0, UiHelpers.dp(this@MainActivity, 6))
         }
         discoverProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             isIndeterminate = true
@@ -1276,94 +1690,334 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
         }
 
+        discoverEmptyView = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, UiHelpers.cardRadiusDp(), this@MainActivity, UiHelpers.COLOR_BORDER)
+            setPadding(UiHelpers.dp(this@MainActivity, 20), UiHelpers.dp(this@MainActivity, 24), UiHelpers.dp(this@MainActivity, 20), UiHelpers.dp(this@MainActivity, 24))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                setMargins(0, UiHelpers.dp(this@MainActivity, 14), 0, 0)
+            }
+            addView(TextView(this@MainActivity).apply {
+                text = UiHelpers.formatHeading("No titles match these filters")
+                setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                UiHelpers.markDotHeading(this, bold = true)
+                gravity = Gravity.CENTER
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "Try switching media type or clearing genre, language, region, or era filters."
+                setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT_MUTED))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                gravity = Gravity.CENTER
+                setPadding(0, UiHelpers.dp(this@MainActivity, 6), 0, UiHelpers.dp(this@MainActivity, 14))
+            })
+            addView(Button(this@MainActivity).apply {
+                text = UiHelpers.formatHeading("Reset Filters")
+                isAllCaps = false
+                setTextColor(Color.WHITE)
+                setTypeface(UiHelpers.monoTypeface(), Typeface.BOLD)
+                textSize = 12f
+                background = UiHelpers.roundedBg(UiHelpers.COLOR_ACCENT, UiHelpers.btnRadiusDp(), this@MainActivity)
+                setPadding(UiHelpers.dp(this@MainActivity, 16), 0, UiHelpers.dp(this@MainActivity, 16), 0)
+                setOnClickListener { resetDiscoverFilters() }
+            })
+        }
+
+        root.addView(titleRow)
         root.addView(discoverFiltersContainer)
         root.addView(discoverProgress)
         root.addView(discoverStatusText)
+        root.addView(discoverEmptyView)
         root.addView(rv)
         renderDiscoverChips()
         return root
     }
 
+    private fun resetDiscoverFilters() {
+        discoverType = "all"
+        discoverFeed = "all"
+        discoverGenre = "All"
+        discoverLang = "All Languages"
+        discoverRegion = "all"
+        discoverEra = "all"
+        discoverSort = "popular"
+        discoverRegionalItems = emptyList()
+        renderDiscoverChips()
+        loadDiscoverData(false)
+    }
+
     private fun renderDiscoverChips() {
         discoverFiltersContainer.removeAllViews()
+        val hasActive = discoverType != "all" || discoverFeed != "all" || discoverGenre != "All" ||
+            discoverLang != "All Languages" || discoverRegion != "all" || discoverEra != "all" || discoverSort != "popular"
+        discoverResetBtn.visibility = if (hasActive) View.VISIBLE else View.GONE
 
+        // Row 1: Media Type + Feed
         val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("movie" to "Movies", "tv" to "TV Shows").forEach { (id, label) ->
+        listOf("all" to "All", "movie" to "Movies", "tv" to "TV Shows").forEach { (id, label) ->
             row1.addView(UiHelpers.makeChipButton(this, label, discoverType == id) {
                 discoverType = id
                 renderDiscoverChips()
                 loadDiscoverData(false)
             })
         }
-        listOf("trending" to "Trending", "top_rated" to "Top Rated", "new_releases" to "Recent").forEach { (id, label) ->
-            row1.addView(UiHelpers.makeChipButton(this, label, discoverFeed == id && discoverLang == "All" && discoverRegion == "all") {
+        listOf(
+            "all" to "All & Curated",
+            "trending" to "Trending",
+            "new_releases" to "New Releases",
+            "top_rated" to "Top Rated"
+        ).forEach { (id, label) ->
+            row1.addView(UiHelpers.makeChipButton(this, label, discoverFeed == id) {
                 discoverFeed = id
-                discoverLang = "All"
-                discoverRegion = "all"
                 renderDiscoverChips()
                 loadDiscoverData(false)
             })
         }
         discoverFiltersContainer.addView(HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
-            setPadding(0, 0, 0, UiHelpers.dp(this@MainActivity, 8))
+            setPadding(0, 0, 0, UiHelpers.dp(this@MainActivity, 7))
             addView(row1)
         })
 
+        // Row 2: Genres
         val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("All", "English", "Hindi", "Tamil", "Telugu", "Malayalam", "Korean", "Japanese", "Spanish", "French").forEach { lang ->
-            row2.addView(UiHelpers.makeChipButton(this, lang, discoverLang == lang) {
-                discoverLang = lang
-                if (lang != "All") discoverRegion = "all"
+        listOf("All", "Sci-Fi", "Thriller", "Drama", "Action", "Mystery", "Crime", "Adventure", "Animation", "Horror", "Classic").forEach { genre ->
+            row2.addView(UiHelpers.makeChipButton(this, genre, discoverGenre == genre) {
+                discoverGenre = genre
                 renderDiscoverChips()
-                loadDiscoverData(false)
+                applyDiscoverFiltersAndSort()
             })
         }
         discoverFiltersContainer.addView(HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
-            setPadding(0, 0, 0, UiHelpers.dp(this@MainActivity, 8))
+            setPadding(0, 0, 0, UiHelpers.dp(this@MainActivity, 7))
             addView(row2)
         })
 
+        // Row 3: Languages
         val row3 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf(
-            "all" to "All Regions",
-            "south-asia" to "India / South Asia",
-            "east-asia" to "East Asia",
-            "europe" to "Europe",
-            "latin-america" to "Latin America"
-        ).forEach { (id, label) ->
-            row3.addView(UiHelpers.makeChipButton(this, label, discoverRegion == id) {
-                discoverRegion = id
-                if (id != "all") discoverLang = "All"
+        listOf("All Languages", "English", "Hindi", "Tamil", "Telugu", "Malayalam", "Kannada", "Korean", "Japanese", "Spanish", "French", "German", "Italian", "Portuguese", "Mandarin", "Cantonese").forEach { lang ->
+            row3.addView(UiHelpers.makeChipButton(this, lang, discoverLang == lang) {
+                discoverLang = lang
                 renderDiscoverChips()
                 loadDiscoverData(false)
             })
         }
         discoverFiltersContainer.addView(HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
+            setPadding(0, 0, 0, UiHelpers.dp(this@MainActivity, 7))
             addView(row3)
         })
+
+        // Row 4: Regions
+        val row4 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf(
+            "all" to "All Regions",
+            "south-asia" to "South Asia (India)",
+            "east-asia" to "East Asia",
+            "europe" to "Europe",
+            "north-america" to "North America",
+            "latin-america" to "Latin America",
+            "oceania" to "Oceania"
+        ).forEach { (id, label) ->
+            row4.addView(UiHelpers.makeChipButton(this, label, discoverRegion == id) {
+                discoverRegion = id
+                renderDiscoverChips()
+                loadDiscoverData(false)
+            })
+        }
+        discoverFiltersContainer.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            setPadding(0, 0, 0, UiHelpers.dp(this@MainActivity, 7))
+            addView(row4)
+        })
+
+        // Row 5: Era + Sort
+        val row5 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf(
+            "all" to "All Eras",
+            "2020s" to "2020s",
+            "2010s" to "2010s",
+            "2000s" to "2000s",
+            "1990s" to "1990s",
+            "classic" to "Pre-1990"
+        ).forEach { (id, label) ->
+            row5.addView(UiHelpers.makeChipButton(this, label, discoverEra == id) {
+                discoverEra = id
+                renderDiscoverChips()
+                applyDiscoverFiltersAndSort()
+            })
+        }
+        discoverFiltersContainer.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            setPadding(0, 0, 0, UiHelpers.dp(this@MainActivity, 7))
+            addView(row5)
+        })
+
+        val row6 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf(
+            "popular" to "Sort: Trending",
+            "rating" to "Sort: Top Rated",
+            "newest" to "Sort: Newest",
+            "title" to "Sort: A–Z"
+        ).forEach { (id, label) ->
+            row6.addView(UiHelpers.makeChipButton(this, label, discoverSort == id) {
+                discoverSort = id
+                renderDiscoverChips()
+                applyDiscoverFiltersAndSort()
+            })
+        }
+        discoverFiltersContainer.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            setPadding(0, 0, 0, UiHelpers.dp(this@MainActivity, 4))
+            addView(row6)
+        })
+    }
+
+    private fun interleaveUnique(primary: List<MediaItem>, secondary: List<MediaItem>): List<MediaItem> {
+        val result = ArrayList<MediaItem>()
+        val seen = HashSet<String>()
+        val max = maxOf(primary.size, secondary.size)
+        for (i in 0 until max) {
+            primary.getOrNull(i)?.let {
+                if (seen.add(it.imdbId.lowercase(Locale.US))) result.add(it)
+            }
+            secondary.getOrNull(i)?.let {
+                if (seen.add(it.imdbId.lowercase(Locale.US))) result.add(it)
+            }
+        }
+        return result
+    }
+
+    private fun matchesRegionGroup(item: MediaItem, regionId: String): Boolean {
+        if (regionId.isBlank() || regionId == "all") return true
+        val countries = when (regionId) {
+            "south-asia" -> setOf("india", "pakistan", "bangladesh", "sri lanka", "south asia")
+            "east-asia" -> setOf("south korea", "japan", "china", "hong kong", "taiwan", "east asia")
+            "europe" -> setOf("united kingdom", "france", "spain", "germany", "italy", "ireland", "denmark", "sweden", "norway", "poland", "austria", "portugal", "iceland", "europe")
+            "north-america" -> setOf("united states", "canada", "mexico", "north america")
+            "latin-america" -> setOf("brazil", "argentina", "colombia", "chile", "mexico", "latin america")
+            "oceania" -> setOf("australia", "new zealand", "oceania")
+            else -> emptySet()
+        }
+        if (countries.isEmpty()) return true
+        return item.regions.any { it.lowercase(Locale.US) in countries }
+    }
+
+    private fun applyDiscoverFiltersAndSort() {
+        val hasRegional = discoverLang != "All Languages" || discoverRegion != "all"
+        val sourcePool: List<MediaItem> = if (discoverFeed != "all" && !hasRegional) {
+            val moviesList = discoverMovieFeeds[discoverFeed].orEmpty()
+            val showsList = discoverTvFeeds[discoverFeed].orEmpty()
+            when (discoverType) {
+                "movie" -> if (moviesList.isNotEmpty()) moviesList else CuratedCatalog.SEED_MOVIES
+                "tv" -> if (showsList.isNotEmpty()) showsList else CuratedCatalog.SEED_TV_SHOWS
+                else -> interleaveUnique(
+                    if (moviesList.isNotEmpty()) moviesList else CuratedCatalog.SEED_MOVIES,
+                    if (showsList.isNotEmpty()) showsList else CuratedCatalog.SEED_TV_SHOWS
+                )
+            }
+        } else {
+            val byId = LinkedHashMap<String, MediaItem>()
+            val curatedSeed = when (discoverType) {
+                "movie" -> CuratedCatalog.SEED_MOVIES
+                "tv" -> CuratedCatalog.SEED_TV_SHOWS
+                else -> interleaveUnique(CuratedCatalog.SEED_MOVIES, CuratedCatalog.SEED_TV_SHOWS)
+            }
+            curatedSeed.forEach { byId.putIfAbsent(it.imdbId.lowercase(Locale.US), it) }
+            discoverRegionalItems.forEach { byId.putIfAbsent(it.imdbId.lowercase(Locale.US), it) }
+            if (discoverType != "tv") {
+                listOf("trending", "new_releases", "top_rated").forEach { f ->
+                    discoverMovieFeeds[f].orEmpty().forEach { byId.putIfAbsent(it.imdbId.lowercase(Locale.US), it) }
+                }
+            }
+            if (discoverType != "movie") {
+                listOf("trending", "new_releases", "top_rated").forEach { f ->
+                    discoverTvFeeds[f].orEmpty().forEach { byId.putIfAbsent(it.imdbId.lowercase(Locale.US), it) }
+                }
+            }
+            byId.values.toList()
+        }
+
+        val filtered = sourcePool.filter { item ->
+            val itemType = if (item.mediaType == "tv") "tv" else "movie"
+            if (discoverType != "all" && itemType != discoverType) return@filter false
+            if (discoverGenre != "All" && item.genres.none { it.equals(discoverGenre, ignoreCase = true) }) {
+                return@filter false
+            }
+            if (discoverLang != "All Languages" && item.languages.none { it.equals(discoverLang, ignoreCase = true) }) {
+                return@filter false
+            }
+            if (!matchesRegionGroup(item, discoverRegion)) return@filter false
+            val year = item.year ?: 0
+            when (discoverEra) {
+                "2020s" -> if (year !in 2020..2029) return@filter false
+                "2010s" -> if (year !in 2010..2019) return@filter false
+                "2000s" -> if (year !in 2000..2009) return@filter false
+                "1990s" -> if (year !in 1990..1999) return@filter false
+                "classic" -> if (year == 0 || year >= 1990) return@filter false
+            }
+            true
+        }
+
+        val sorted = when (discoverSort) {
+            "rating" -> filtered.sortedByDescending { it.rating ?: 0.0 }
+            "newest" -> filtered.sortedByDescending { it.year ?: 0 }
+            "title" -> filtered.sortedBy { it.title.lowercase(Locale.US) }
+            else -> filtered
+        }
+
+        discoverAdapter.submitList(sorted)
+        discoverEmptyView.visibility = if (sorted.isEmpty()) View.VISIBLE else View.GONE
+        discoverStatusText.text = if (sorted.isEmpty()) {
+            "0 titles matched"
+        } else {
+            "\${sorted.size} \${if (sorted.size == 1) "title" else "titles"}"
+        }
     }
 
     private fun loadDiscoverData(forceRefresh: Boolean) {
         discoverProgress.visibility = View.VISIBLE
-        discoverStatusText.text = "Loading catalog on device..."
+        discoverStatusText.text = "Updating catalog..."
+        val targetFeeds = if (discoverFeed == "all") listOf("trending", "new_releases", "top_rated") else listOf(discoverFeed)
+        val wantMovie = discoverType != "tv"
+        val wantTv = discoverType != "movie"
+        val wantRegional = discoverLang != "All Languages" || discoverRegion != "all"
+        val reqLang = if (discoverLang == "All Languages") null else discoverLang
+        val reqRegion = if (discoverRegion == "all") null else discoverRegion
+        val reqType = discoverType
+
         repo.runAsync({
-            if (discoverLang != "All" || discoverRegion != "all") {
-                repo.fetchRegionalCatalog(
-                    language = if (discoverLang == "All") null else discoverLang,
-                    region = if (discoverRegion == "all") null else discoverRegion,
-                    mediaType = discoverType,
-                    forceRefresh = forceRefresh
-                )
-            } else {
-                repo.fetchLiveCatalog(discoverFeed, discoverType, forceRefresh)
+            val mOut = HashMap<String, List<MediaItem>>()
+            val tOut = HashMap<String, List<MediaItem>>()
+            if (wantMovie) {
+                targetFeeds.forEach { f ->
+                    if (forceRefresh || discoverMovieFeeds[f].isNullOrEmpty()) {
+                        mOut[f] = repo.fetchLiveCatalog(f, "movie", forceRefresh)
+                    }
+                }
             }
-        }) { items ->
+            if (wantTv) {
+                targetFeeds.forEach { f ->
+                    if (forceRefresh || discoverTvFeeds[f].isNullOrEmpty()) {
+                        tOut[f] = repo.fetchLiveCatalog(f, "tv", forceRefresh)
+                    }
+                }
+            }
+            val regional = if (wantRegional) {
+                repo.fetchRegionalCatalog(reqLang, reqRegion, reqType, forceRefresh)
+            } else {
+                emptyList()
+            }
+            Triple(mOut, tOut, regional)
+        }) { (mOut, tOut, regional) ->
             discoverProgress.visibility = View.GONE
-            discoverAdapter.submitList(items)
-            discoverStatusText.text = if (items.isEmpty()) "No titles matched this filter" else "\${items.size} titles cached locally"
+            mOut.forEach { (k, v) -> if (v.isNotEmpty()) discoverMovieFeeds[k] = v }
+            tOut.forEach { (k, v) -> if (v.isNotEmpty()) discoverTvFeeds[k] = v }
+            discoverRegionalItems = regional
+            applyDiscoverFiltersAndSort()
         }
     }
 
@@ -1618,16 +2272,16 @@ class MainActivity : AppCompatActivity() {
         val dlTitle = TextView(this).apply {
             text = UiHelpers.formatHeading("Device Downloads")
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (UiHelpers.IS_NOTHING_THEME) 13.5f else 15.5f)
-            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
-            letterSpacing = if (UiHelpers.IS_NOTHING_THEME) 0.08f else 0f
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (UiHelpers.IS_NOTHING_THEME) 14f else 15.5f)
+            UiHelpers.markDotHeading(this, bold = true)
+            letterSpacing = if (UiHelpers.IS_NOTHING_THEME) 0.06f else 0f
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         val openSysDl = TextView(this).apply {
             text = "Open Files App →"
             setTextColor(Color.parseColor(UiHelpers.COLOR_ACCENT))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTypeface(UiHelpers.monoTypeface(), Typeface.BOLD)
             setOnClickListener {
                 runCatching { startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) }
             }
@@ -1664,9 +2318,9 @@ class MainActivity : AppCompatActivity() {
         val statsTitle = TextView(this).apply {
             text = UiHelpers.formatHeading("On-Device Cache & Ad Blocker")
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (UiHelpers.IS_NOTHING_THEME) 13f else 15f)
-            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
-            letterSpacing = if (UiHelpers.IS_NOTHING_THEME) 0.08f else 0f
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (UiHelpers.IS_NOTHING_THEME) 13.5f else 15f)
+            UiHelpers.markDotHeading(this, bold = true)
+            letterSpacing = if (UiHelpers.IS_NOTHING_THEME) 0.06f else 0f
         }
         libraryStatsText = TextView(this).apply {
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT_MUTED))
@@ -1747,53 +2401,7 @@ class MainActivity : AppCompatActivity() {
             libraryWatchlistSection.visibility = View.GONE
         }
 
-        // Refresh downloads list from Android DownloadManager
-        libraryDownloadsList.removeAllViews()
-        val downloads = UiHelpers.queryDeviceDownloads(this)
-        if (downloads.isEmpty()) {
-            libraryDownloadsList.addView(TextView(this).apply {
-                text = "No downloads yet. Tap Download inside any movie or episode to save straight to your phone."
-                setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT_MUTED))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            })
-        } else {
-            downloads.take(8).forEach { rec ->
-                val row = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    background = UiHelpers.roundedBg(UiHelpers.COLOR_BG, 4, this@MainActivity, UiHelpers.COLOR_BORDER)
-                    setPadding(UiHelpers.dp(this@MainActivity, 10), UiHelpers.dp(this@MainActivity, 8), UiHelpers.dp(this@MainActivity, 10), UiHelpers.dp(this@MainActivity, 8))
-                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                        setMargins(0, UiHelpers.dp(this@MainActivity, 6), 0, 0)
-                    }
-                    setOnClickListener { UiHelpers.openDownloadedFile(this@MainActivity, rec) }
-                }
-                val infoCol = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                }
-                infoCol.addView(TextView(this).apply {
-                    text = rec.title
-                    setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-                    isSingleLine = true
-                    ellipsize = TextUtils.TruncateAt.END
-                })
-                infoCol.addView(TextView(this).apply {
-                    text = rec.statusText
-                    setTextColor(Color.parseColor(if (rec.isSuccessful) UiHelpers.COLOR_TEXT else UiHelpers.COLOR_TEXT_MUTED))
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-                })
-                row.addView(infoCol)
-                row.addView(TextView(this).apply {
-                    text = if (rec.isSuccessful) "Open" else "Status"
-                    setTextColor(Color.parseColor(UiHelpers.COLOR_ACCENT))
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-                    setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
-                })
-                libraryDownloadsList.addView(row)
-            }
-        }
+        refreshLibraryDownloadsOnly()
 
         val totalMb = (repo.diskCache.totalBytes() + posterLoader.totalBytes()) / (1024.0 * 1024.0)
         libraryStatsText.text = String.format(
@@ -1802,6 +2410,97 @@ class MainActivity : AppCompatActivity() {
             totalMb,
             AdBlocker.blockedCounter.get()
         )
+    }
+
+    private fun refreshLibraryDownloadsOnly() {
+        libraryDownloadsList.removeAllViews()
+        val downloads = UiHelpers.queryDeviceDownloads(this)
+        if (downloads.isEmpty()) {
+            libraryDownloadsList.addView(TextView(this).apply {
+                text = "No downloads yet. Tap Download inside any movie or episode to save straight to your phone."
+                setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT_MUTED))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            })
+            return
+        }
+        downloads.take(12).forEach { rec ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = UiHelpers.roundedBg(UiHelpers.COLOR_BG, UiHelpers.btnRadiusDp(), this@MainActivity, UiHelpers.COLOR_BORDER)
+                setPadding(UiHelpers.dp(this@MainActivity, 10), UiHelpers.dp(this@MainActivity, 8), UiHelpers.dp(this@MainActivity, 10), UiHelpers.dp(this@MainActivity, 8))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    setMargins(0, UiHelpers.dp(this@MainActivity, 6), 0, 0)
+                }
+                if (rec.isSuccessful) {
+                    setOnClickListener { UiHelpers.openDownloadedFile(this@MainActivity, rec) }
+                }
+            }
+            val infoCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    setMargins(0, 0, UiHelpers.dp(this@MainActivity, 8), 0)
+                }
+            }
+            infoCol.addView(TextView(this).apply {
+                text = rec.title
+                setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                isSingleLine = true
+                ellipsize = TextUtils.TruncateAt.END
+            })
+            infoCol.addView(TextView(this).apply {
+                text = rec.statusText
+                setTextColor(Color.parseColor(when {
+                    rec.isSuccessful -> UiHelpers.COLOR_TEXT
+                    rec.isFailed -> UiHelpers.COLOR_ACCENT
+                    else -> UiHelpers.COLOR_TEXT_MUTED
+                }))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            })
+            row.addView(infoCol)
+
+            if (rec.isSuccessful) {
+                row.addView(TextView(this).apply {
+                    text = UiHelpers.formatHeading("Open")
+                    setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                    setTypeface(UiHelpers.monoTypeface(), Typeface.BOLD)
+                    background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, UiHelpers.btnRadiusDp(), this@MainActivity, UiHelpers.COLOR_BORDER)
+                    setPadding(UiHelpers.dp(this@MainActivity, 10), UiHelpers.dp(this@MainActivity, 6), UiHelpers.dp(this@MainActivity, 10), UiHelpers.dp(this@MainActivity, 6))
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                        setMargins(0, 0, UiHelpers.dp(this@MainActivity, 6), 0)
+                    }
+                    setOnClickListener { UiHelpers.openDownloadedFile(this@MainActivity, rec) }
+                })
+            }
+
+            val actionLabel = if (rec.isActive) "Stop" else "Remove"
+            row.addView(TextView(this).apply {
+                text = UiHelpers.formatHeading(actionLabel)
+                setTextColor(Color.parseColor(UiHelpers.COLOR_ACCENT))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                setTypeface(UiHelpers.monoTypeface(), Typeface.BOLD)
+                background = UiHelpers.roundedBg(
+                    if (rec.isActive) UiHelpers.COLOR_ACCENT_TINT else UiHelpers.COLOR_SURFACE,
+                    UiHelpers.btnRadiusDp(),
+                    this@MainActivity,
+                    UiHelpers.COLOR_ACCENT
+                )
+                setPadding(UiHelpers.dp(this@MainActivity, 10), UiHelpers.dp(this@MainActivity, 6), UiHelpers.dp(this@MainActivity, 10), UiHelpers.dp(this@MainActivity, 6))
+                setOnClickListener {
+                    UiHelpers.cancelOrRemoveDownload(this@MainActivity, rec.id)
+                    Toast.makeText(
+                        this@MainActivity,
+                        if (rec.isActive) "Download stopped" else "Removed from downloads",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    refreshLibraryDownloadsOnly()
+                }
+            })
+
+            libraryDownloadsList.addView(row)
+        }
     }
 }
 `;
@@ -1887,6 +2586,9 @@ class PlayerActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         UiHelpers.applySavedTheme(this)
+        UiHelpers.initFonts(this) {
+            UiHelpers.refreshDotHeadings(window.decorView)
+        }
         setTheme(if (UiHelpers.IS_DARK_MODE) R.style.Theme_OpenMovies_Dark else R.style.Theme_OpenMovies_Light)
         super.onCreate(savedInstanceState)
 
@@ -1903,8 +2605,8 @@ class PlayerActivity : AppCompatActivity() {
 
         val rawJson = intent.getStringExtra("media_json")
         item = runCatching {
-            if (!rawJson.isNullOrBlank()) MediaItem.fromJson(JSONObject(rawJson)) else CuratedCatalog.HERO_MOVIE
-        }.getOrDefault(CuratedCatalog.HERO_MOVIE)
+            if (!rawJson.isNullOrBlank()) MediaItem.fromJson(JSONObject(rawJson)) else CuratedCatalog.SEED_MOVIES.first()
+        }.getOrDefault(CuratedCatalog.SEED_MOVIES.first())
 
         activeServerId = when (item.mediaType) {
             "anime" -> StreamSources.ANIME_SERVERS.first().id
@@ -1920,9 +2622,11 @@ class PlayerActivity : AppCompatActivity() {
             )
         }
         ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            insets
+            WindowInsetsCompat.CONSUMED
         }
 
         val mainCol = LinearLayout(this).apply {
@@ -1953,9 +2657,9 @@ class PlayerActivity : AppCompatActivity() {
         topTitleView = TextView(this).apply {
             text = item.title
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
-            letterSpacing = if (UiHelpers.IS_NOTHING_THEME) 0.03f else 0f
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (UiHelpers.IS_NOTHING_THEME) 16f else 15f)
+            UiHelpers.markDotHeading(this, bold = true)
+            letterSpacing = if (UiHelpers.IS_NOTHING_THEME) 0.04f else 0f
             isSingleLine = true
             ellipsize = TextUtils.TruncateAt.END
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)

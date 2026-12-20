@@ -77,6 +77,9 @@ class PlayerActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         UiHelpers.applySavedTheme(this)
+        UiHelpers.initFonts(this) {
+            UiHelpers.refreshDotHeadings(window.decorView)
+        }
         setTheme(if (UiHelpers.IS_DARK_MODE) R.style.Theme_OpenMovies_Dark else R.style.Theme_OpenMovies_Light)
         super.onCreate(savedInstanceState)
 
@@ -93,8 +96,8 @@ class PlayerActivity : AppCompatActivity() {
 
         val rawJson = intent.getStringExtra("media_json")
         item = runCatching {
-            if (!rawJson.isNullOrBlank()) MediaItem.fromJson(JSONObject(rawJson)) else CuratedCatalog.HERO_MOVIE
-        }.getOrDefault(CuratedCatalog.HERO_MOVIE)
+            if (!rawJson.isNullOrBlank()) MediaItem.fromJson(JSONObject(rawJson)) else CuratedCatalog.SEED_MOVIES.first()
+        }.getOrDefault(CuratedCatalog.SEED_MOVIES.first())
 
         activeServerId = when (item.mediaType) {
             "anime" -> StreamSources.ANIME_SERVERS.first().id
@@ -110,9 +113,11 @@ class PlayerActivity : AppCompatActivity() {
             )
         }
         ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            insets
+            WindowInsetsCompat.CONSUMED
         }
 
         val mainCol = LinearLayout(this).apply {
@@ -143,9 +148,9 @@ class PlayerActivity : AppCompatActivity() {
         topTitleView = TextView(this).apply {
             text = item.title
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
-            letterSpacing = if (UiHelpers.IS_NOTHING_THEME) 0.03f else 0f
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (UiHelpers.IS_NOTHING_THEME) 16f else 15f)
+            UiHelpers.markDotHeading(this, bold = true)
+            letterSpacing = if (UiHelpers.IS_NOTHING_THEME) 0.04f else 0f
             isSingleLine = true
             ellipsize = TextUtils.TruncateAt.END
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
