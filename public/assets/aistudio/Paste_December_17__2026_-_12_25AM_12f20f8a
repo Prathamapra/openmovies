@@ -1,0 +1,418 @@
+Everything the embed can do
+
+The player is a single cross-origin iframe. Nothing to install, nothing to authenticate. Everything below is a URL parameter or a postMessage. That is the entire API surface.
+Quick start
+
+Paste this where you want the player. It is a complete, working, responsive embed.
+Complete embed
+Copy
+
+<div style="position:relative;padding-bottom:56.25%;height:0">
+  <iframe src="https://embed.vidrift.net/embed/movie/27205"
+    style="position:absolute;inset:0;width:100%;height:100%;border:0"
+    allowfullscreen allow="autoplay; fullscreen"></iframe>
+</div>
+
+Keep referrerpolicy at its default or strict-origin-when-cross-origin. Do not add a sandbox attribute: a sandboxed iframe cannot play. Fetching an /embed/* URL with a script instead of framing it returns 403.
+URL structure
+
+Three shapes. Anime is TV content under the hood, so it takes the TV shape with the show's TMDB id, or its AniList id if that is what your site has.
+
+Already embedding embed.vidrift.in? Nothing to change: it serves the same player and sends the same messages, from the https://embed.vidrift.in origin. Switch to embed.vidrift.net whenever convenient, and update any event.origin check at the same time.
+Routes
+Copy
+
+https://embed.vidrift.net/embed/movie/{tmdb_id}
+https://embed.vidrift.net/embed/tv/{tmdb_id}/{season}/{episode}
+https://embed.vidrift.net/embed/anilist/{anilist_id}/{episode}
+
+https://embed.vidrift.net/embed/movie/27205      Inception
+https://embed.vidrift.net/embed/tv/84773/1/1      The Rings of Power S01E01
+https://embed.vidrift.net/embed/tv/1429/1/1       Attack on Titan S01E01
+https://embed.vidrift.net/embed/anilist/16498/1   Attack on Titan ep 1, by AniList id
+https://embed.vidrift.net/embed/anilist/21/150    One Piece ep 150 (absolute, as AniList counts)
+
+The AniList shape counts episodes the AniList way, per entry from 1, and anime movies need no episode. It answers with a redirect onto the TMDB URL, so the title plays with every server, not an anime-only one. Add ?dub=1 to start on the English dub. An AniList id with no TMDB mapping yet returns a 404.
+Finding TMDB ids
+
+Ids come from themoviedb.org. They are in the URL of any title page, and available through the TMDB API.
+
+    Movies: themoviedb.org/movie/27205 → id is 27205
+    TV and anime: themoviedb.org/tv/84773 → id is 84773
+    Anime by AniList id: anilist.co/anime/16498 → /embed/anilist/16498/{episode}. No TMDB lookup needed on your side.
+
+The home page builds the finished URL for you. Type an id into it, press Enter, and the real player loads.
+Parameters
+
+Every parameter is optional and validated server-side. Anything invalid is ignored rather than treated as an error, so a bad value never breaks playback.
+Parameter	Value	What it does
+title	Text	The name shown while loading and over the timeline. Without it the player looks the title up itself.
+brandLogo	https URL	Your logo on the loading screen, up to 28px tall. PNG or SVG with a transparent background looks best.
+brandColor	6-digit hex	Accent for the progress bar and the switches. With or without the #.
+poster	https URL	Replaces the title's own backdrop on the loading screen.
+watermark	1 or https URL	A small logo in the top-right corner during playback, shown only while the controls are hidden. 1 reuses brandLogo.
+exit	1	Adds a Back arrow in the top left corner, and an Exit button in the corner of the "Not out yet" and "won't play" screens. Clicking it sends vidrift:exit to your page so you can close the player screen.
+download	1	Adds a Download button beside Settings. It lists the files found for the title or episode, with resolution, type of copy, audio languages and size, and highlights the one that suits most people. A tap starts that file in a new tab, so the player keeps playing. Off by default. See Download button.
+uiScale	0.5 – 2.5	Scales every control, icon and label, the menus, the episode drawer and the pause card. 1.5 for a TV screen, 0.85 for a compact box.
+controlBg	solid	A flat dark strip behind the buttons instead of the gradient, for bright video. A box shorter than 341px keeps the gradient.
+font	Google Fonts family	Swaps the player's typeface, e.g. font=Inter or font=Bebas%20Neue. Letters, digits and spaces only.
+muted	1	Start muted for this load. Sound comes on when the viewer taps the speaker.
+sub	Language code	Turns subtitles on in that language (ISO 639-1, e.g. sub=ar) when the viewer has not picked one themselves. Their own pick, or Off, still wins on later loads.
+autoplay	0	Do not autoplay. The player loads the source and waits for a click. See Autoplay and sound.
+autonext	0	Keeps the Up next card but does not start the next episode by itself. 1 turns it on whatever the viewer chose; without the parameter the viewer's own switch in the episode drawer decides.
+autoskip	1	Jumps past known intros and recaps instead of showing the Skip button.
+hide	Comma list	Hides controls: progress, play (the play/pause button), volume, skip, time, title (the title and episode line), server, next, episodes, subtitles, settings, lock, pip, cast, fullscreen. Also gradient (the dark shading behind the top and bottom bars) and pausecard (the title card that comes up after eight seconds paused). Cosmetic only: keyboard shortcuts keep working.
+mobileSheets	fullscreen or true	On an upright phone: fullscreen lets the player cover your page while one of its menus is open, true hands the menus to your own UI. See Menus on phones.
+fs	parent	Your page owns fullscreen. The fullscreen button sends vidrift:fullscreen instead of fullscreening the iframe; you fullscreen the box around it and answer vidrift:fullscreen-state. Lets you swap the iframe for the next episode without leaving fullscreen. See Messages.
+dub	1	AniList URLs only: start on the English dub server.
+Customise
+
+The player is skinned from the URL, so there is nothing to configure anywhere else. The home page has a panel that builds the URL live while you watch the result.
+The loading screen
+
+From the first frame the player shows the title's backdrop, logo, facts and summary, with a progress line under them. It goes the moment the picture starts.
+
+    brandLogo: an https URL to a PNG, SVG or JPG, shown with the title.
+    brandColor: a 6-digit hex accent for the progress bar and the switches.
+    poster: an https image URL that replaces the backdrop.
+
+Size, contrast, type and start
+
+    uiScale: 1.5 makes every control TV-sized, 0.85 tightens a small box. Hit targets scale with it.
+    controlBg=solid: a flat dark strip behind the buttons, for video with bright edges where the gradient is not enough.
+    font: any Google Fonts family name. It replaces the player's own, Manrope, everywhere.
+    sub: a language code such as sub=es turns subtitles on in that language until the viewer picks for themselves.
+    muted=1 and autoplay=0: start silent, or do not start at all until the viewer clicks.
+
+During playback
+
+    watermark=1 shows brandLogo as a small mark in the top right corner, only while the controls are hidden, so it never covers a button. Pass an https URL instead of 1 to use a different image.
+    download=1 adds a Download button beside Settings with the files for the title. Off by default; see Download button.
+    exit=1 adds a Back arrow in the top left corner, and an Exit button in the top right corner of the "Not out yet" and "This one won't play right now" screens. It sends vidrift:exit to your page and nothing more, so your page decides what leaving means: close a modal, go back, or navigate.
+    hide takes a comma list of controls to remove: progress, play, volume, skip, time, title, server, next, episodes, subtitles, settings, lock, pip, cast, fullscreen, plus gradient for the dark shading behind the bars and pausecard for the title card shown after eight seconds paused. Hiding is cosmetic: keyboard shortcuts, tap-to-seek and the phone gestures keep working, so a viewer is never locked out of playback.
+
+Fully customised embed
+Copy
+
+https://embed.vidrift.net/embed/movie/27205
+  ?brandLogo=https://acme.com/logo.svg
+  &brandColor=%2300d1b2
+  &watermark=1
+  &exit=1
+  &hide=server,cast,pip
+
+Handling Exit
+Copy
+
+window.addEventListener("message", (e) => {
+  if (e.origin !== "https://embed.vidrift.net") return;
+  if (e.data.type === "vidrift:exit") closePlayer();
+});
+
+Every value is validated. A non-https URL, a colour that is not a hex triplet, an unknown control name or an image that 404s is ignored, never an error, so a bad value can never break playback.
+What viewers get
+
+One row of controls under the timeline. On the left: play, back, forward and volume. On the right: next episode, episodes, audio and subtitles, settings, picture in picture, cast and full screen. The title sits over the timeline. A button that has nothing to do for a title is not shown.
+
+    Settings. Four tiles show the current Quality, Server, Subtitles and Audio, and open their lists. Audio is dimmed when a title has one track. Below them: Source (when a server has more than one), Playback, Sleep timer, a Show subtitles switch and Subtitle style. The panel opens above its button.
+    Playback. Speed (0.5 to 2×), Picture, Skip by (5, 10, 15 or 30 seconds) and Volume boost (2× or 3×, where the browser allows it) on one page.
+    Sleep timer. Pauses the video after 15 minutes to 2 hours. It keeps counting into the next episode in the same tab. It does not stop a TV the viewer is casting to.
+    Audio and subtitles. Both in one menu, with Style (size, colour, background, font, height) and Timing under them. Subtitles have one row per language with the number of files; picking a language lists its files. Viewers can upload an .srt or .vtt file.
+    Time. Watched on the left of the timeline, remaining on the right. A click on the remaining time shows the full length instead.
+    Picture. Fit shows the whole picture, Fill crops it to cover the player, Stretch distorts it to fill. The choice is remembered in the viewer's browser, so there is no parameter for it.
+    Server. A server picked by hand is remembered for that title and leads on its other episodes, so an anime watched in dub stays in dub. A failover is never remembered.
+    Pause card. Eight seconds into a pause the title, year, rating, genres and overview appear over the frame, and go when playback resumes. hide=pausecard removes it.
+
+The layout follows the size of the box, so give the player the room you can:
+Box	Layout
+640px and wider, mouse	The full row, title over the timeline, menus above their buttons. Everything is larger from 900 × 480.
+Phone on its side	Play and skip in the centre, worded buttons, menus as a panel down the right side.
+560px and narrower	Buttons in the top corner, play and skip in the centre, full screen beside the timeline, menus over the whole box.
+Keyboard and touch
+Key	Does
+Space K	Play or pause
+← → or J L	Back or forward, by the length set under Settings, Playback, Skip by (10 seconds by default)
+↑ ↓	Volume
+M	Mute
+C	Subtitles on or off
+F	Full screen
+P	Picture in picture
+0 to 9	Jump to that tenth of the video
+Home End	Start or end
+Esc	Close a menu
+
+Keys work once the viewer has clicked the player, because a page and its iframe have separate keyboards.
+
+    Tap shows the controls, and a second tap puts them away. Only the centre button pauses; while paused, a tap anywhere resumes.
+    Double tap on either side seeks.
+    Press and hold plays at 2x until the finger or the mouse button lets go.
+    Lock, on touch screens held sideways, hides the controls and ignores taps until Unlock is pressed. hide=lock removes it.
+
+Autoplay and sound
+
+The player starts as soon as a source is ready, with sound if the browser allows it. Browsers often refuse sound before the viewer has interacted with a page; the video then starts muted, and sound comes on at the first click or tap inside the player. No site can force sound, so there is nothing to enable beyond allow="autoplay" on the iframe.
+
+    muted=1 starts silent and stays silent until the viewer turns sound on.
+    autoplay=0 loads the video and waits for a click.
+
+Episodes
+
+For TV and anime the control row has an Episodes button, beside Next. It opens a drawer on the right with a season picker and the season's episodes, the one playing marked, while the video keeps playing. The drawer also holds the viewer's Autoplay next switch. A pick swaps this iframe to the new episode and keeps every parameter you set, so there is nothing to wire up. Just before it swaps, the player sends vidrift:episode with the new season and episode, in case your page shows the current episode somewhere and wants to stay in step.
+
+If your page has an episode list of its own and wants to stay in charge, send vidrift:nextup-info (next section) once the iframe has loaded: the in-player list and its Next button step aside and the player follows your page instead. hide=episodes removes the button outright.
+Keeping your URL in step
+Copy
+
+window.addEventListener("message", (e) => {
+  if (e.origin !== "https://embed.vidrift.net") return;
+  if (e.data.type === "vidrift:episode") history.replaceState(null, "", `/tv/${e.data.tmdbId}/${e.data.season}/${e.data.episode}`);
+});
+
+Auto next episode
+
+For TV and anime the player shows a five-second Up next card with the next episode's still as the credits start (The Intro DB for TV, AniSkip's ending marker for anime, 30 seconds before the end as the fallback), then plays the next one in the same iframe. It knows the next episode from the same season list the Episodes button uses, so by default there is nothing to do.
+
+A page that drives episodes itself takes over with the two messages below. Once your page has sent vidrift:nextup-info, the card and the Next episode button follow your page: the countdown or a click sends vidrift:nextup-play and your page swaps the URL. Send next: null on the last episode and the button goes away; hide=next removes the button and the card for good. autonext=0 keeps the card but stops the player moving on by itself.
+1 · Parent → Player, once the iframe has loaded (only if your page drives episodes)
+Copy
+
+iframe.contentWindow.postMessage({
+  type: "vidrift:nextup-info",
+  next: { season: 1, episode: 2,
+          // optional, shown on the card:
+          name: "Adrift", still: "https://image.tmdb.org/t/p/w300/..." }
+}, "https://embed.vidrift.net");
+
+2 · Player → Parent, when the countdown ends or the viewer clicks Play Next
+Copy
+
+window.addEventListener("message", (e) => {
+  if (e.origin !== "https://embed.vidrift.net") return;
+  if (e.data.type === "vidrift:nextup-play") {
+    // e.data: { tmdbId, mediaType, season, episode } of the episode that just finished
+    iframe.src = `https://embed.vidrift.net/embed/tv/${e.data.tmdbId}/${e.data.season}/${e.data.episode + 1}`;
+  }
+});
+
+Resume
+
+Save currentTime from vidrift:progress, which arrives every five seconds, and send it back as vidrift:resume when the iframe has loaded. It is safe to send before the video is ready.
+Copy
+
+const EMBED = "https://embed.vidrift.net";
+const key = (d) => ["pos", d.tmdbId, d.season, d.episode].join(":");
+
+window.addEventListener("message", (e) => {
+  if (e.origin !== EMBED) return;
+  if (e.data.type === "vidrift:progress")
+    localStorage.setItem(key(e.data), e.data.currentTime);
+  if (e.data.type === "vidrift:ended")
+    localStorage.removeItem(key(e.data));
+});
+
+// title: { tmdbId, season, episode } of what the iframe shows
+iframe.addEventListener("load", () => {
+  const currentTime = Number(localStorage.getItem(key(title)));
+  if (currentTime) iframe.contentWindow.postMessage(
+    { type: "vidrift:resume", currentTime }, EMBED);
+});
+
+Download button
+
+Off unless you add download=1. A Download button joins the control row, beside Settings, and opens the files found for the title or episode: resolution (4K, 1080p, 720p, 480p), type of copy (BluRay, WEB-DL, REMUX, or a cinema recording, marked as one), audio languages and size. The 1080p file that suits most people is highlighted.
+
+A tap looks up where that file is right now and starts it in a new tab, so your page and the player stay where they are. Files come from third-party storage, not from VidRift, and a link that has expired says so on its own row. Nothing to configure beyond the parameter.
+Copy
+
+https://embed.vidrift.net/embed/movie/27205?download=1
+https://embed.vidrift.net/embed/tv/84773/1/1?download=1
+
+Messages
+
+Every message is scoped to the https://embed.vidrift.net origin. Always check event.origin before trusting an incoming message, and always pass the origin as the second argument when sending one. All player messages carry tmdbId, mediaType, season and episode. On anime titles they also carry anilist: { id, mal, episode }, the AniList entry actually playing (with its MyAnimeList id) and the episode number inside it (counted from 1, so the next cour reports the next entry), null elsewhere. Key continue watching on it from vidrift:progress if your site thinks in AniList ids.
+Type	Direction	When
+vidrift:progress	Player → Parent	Every 5 seconds while playing, after the first 5 seconds. Adds currentTime and duration.
+vidrift:paused	Player → Parent	Playback paused, by the viewer or at the end. Adds currentTime. Use it to show your own UI over the player, such as a nav bar.
+vidrift:unpaused	Player → Parent	Playback started or resumed. Adds currentTime. Hide that UI again.
+vidrift:ui-visible	Player → Parent	The player's own controls came on screen: mouse move, tap, or pause. Show an overlay of yours at the same moment and it reads as part of the player.
+vidrift:ui-hidden	Player → Parent	The controls auto-hid, the pointer left while playing, or the player was locked. Hide that overlay again. Sent once per change, plus once on load for the initial state.
+vidrift:nextup	Player → Parent	Once, as the credits or ending theme start (30 seconds before the end when no skip data exists).
+vidrift:nextup-play	Player → Parent	The Up Next countdown finished, or the viewer clicked Play Next or the Next episode button. Only sent once your page has sent vidrift:nextup-info; otherwise the player moves on by itself.
+vidrift:episode	Player → Parent	The viewer picked an episode in the player, or Up Next moved on by itself. Carries the new season and episode; the iframe swaps right after.
+vidrift:ended	Player → Parent	Playback reached the end.
+vidrift:wont-play	Player → Parent	Every source failed and the "This one won't play right now" screen came up. Adds reason. Sent once, so your page can draw its own UI for it, such as a report button.
+vidrift:unreleased	Player → Parent	The title or episode is not out yet, and the player shows its date. Adds airDate.
+vidrift:exit	Player → Parent	The viewer clicked Back or Exit (?exit=1). Close or navigate away from the player on your side; the player does nothing else.
+vidrift:mobile-panel	Player → Parent	A phone viewer opened a panel, with mobileSheets=true. Adds panel, options and current.
+vidrift:fullscreen	Player → Parent	With fs=parent: the viewer pressed the fullscreen button, F or double-clicked. on is true to enter, false to leave. With fill: true it asks for your window, not the screen (Menus on phones). Otherwise call requestFullscreen() on the element around the iframe right away, inside the message handler, so the viewer's click still counts.
+vidrift:state	Player → Parent	After your page sends vidrift:get-state: right away, then again whenever anything in it changes. See Controlling the player.
+vidrift:command-error	Player → Parent	A command could not be carried out. Adds command, field and reason.
+vidrift:play · vidrift:pause	Parent → Player	Play or pause.
+vidrift:skip	Parent → Player	Move by seconds, negative to go back.
+vidrift:set	Parent → Player	Change volume, speed, server, quality, audio, subtitles, their look or their sync.
+vidrift:cast	Parent → Player	Start casting; needs one click inside the player.
+vidrift:get-state	Parent → Player	Ask for vidrift:state and keep it coming.
+vidrift:resume	Parent → Player	Seek to currentTime in seconds. Safe to send before the video is ready; it is applied once it is.
+vidrift:quality-preference	Parent → Player	Pin a rendition: label is "1080p", "720p", "480p", "360p" or "Auto".
+vidrift:exit-control	Parent → Player	With exit=1 in the URL: show: false hides the player's Back arrow, show: true brings it back, without changing the URL. For a page that draws its own back control on some layouts (a phone header above the player) and leaves it to the player on others; send it on load and whenever the layout changes.
+vidrift:title-control	Parent → Player	show: false takes the title and episode line out of the player outside fullscreen, show: true puts them back. In fullscreen your page is not on screen, so the player shows them there anyway; hide=title removes them everywhere. For a page that prints the title itself on some layouts; send it on load and whenever the layout changes.
+vidrift:nextup-info	Parent → Player	Take over episodes: the Up Next card and Next button use your next: { season, episode, name?, still? } (an https still shows on the card), and the in-player Episodes list steps aside. Send next: null on the last episode.
+vidrift:mobile-option	Parent → Player	Reply to a mobile-panel message with the chosen option and value.
+vidrift:fullscreen-state	Parent → Player	With fs=parent: tell the player whether your box is fullscreen (on). Send it on every fullscreenchange and once each new iframe has loaded, so the button icon, the title and the phone menus follow.
+One listener, every event
+Copy
+
+window.addEventListener("message", (e) => {
+  if (e.origin !== "https://embed.vidrift.net") return;
+  switch (e.data.type) {
+    case "vidrift:progress": save(e.data.tmdbId, e.data.currentTime); break;
+    case "vidrift:ended":    markWatched(e.data.tmdbId);         break;
+  }
+});
+
+Controlling the player
+
+Your page can drive the player and read everything its menus offer. Pause it while a menu of yours is open, or move Quality, Server, Audio and Subtitles into your own sidebar and take them out of the player with hide=settings,subtitles,server. Commands are messages to the iframe. The player answers vidrift:get-state with vidrift:state, and anything it cannot do with vidrift:command-error.
+Send	Fields	Does
+vidrift:play		Plays. Sent before the stream is ready, it lets the start go ahead.
+vidrift:pause		Pauses. Sent before the stream is ready, the first frame waits.
+vidrift:skip	seconds	10 forward, -10 back. Stops at the start and the end, and flashes the seek icon on the video, as a double tap does.
+vidrift:set	any below	Changes one field or several in one message.
+vidrift:cast		Starts casting to a TV, with one click from the viewer (below).
+vidrift:get-state		Answers with vidrift:state, then sends it again every time something in it changes. Send it once, after the iframe loads.
+vidrift:state (and what vidrift:set takes)
+Copy
+
+{
+  type: "vidrift:state", tmdbId, mediaType, season, episode, anilist,
+  paused: false, currentTime: 812.4, duration: 2884.1,
+  volume: 0.8, muted: false, speed: 1,
+  server:   "vela", servers:   [{ value: "vela", label: "Vela", state: "ready" }, …],
+  source:   "0",    sources:   [{ value: "0", label: "Vela · English" }, …],
+  quality:  "2",    qualities: [{ value: "auto", label: "Auto" }, …],
+  audio:    "0",    audios:    [{ value: "0", label: "English" }, …],
+  subtitle: "en",   subtitles: [{ value: "off", label: "Off" }, …],
+  subtitleStyle: { size: 100, color: "#ffffff", background: "shadow",
+                   font: "default", position: 0 },
+  subtitleOffset: 0,
+  cast: "available"   // "unavailable" | "available" | "connecting" | "connected"
+}
+
+    vidrift:set takes volume (0 to 1), muted, speed (0.25 to 4), subtitleOffset (seconds, −30 to 30; positive shows captions later, the "Sync to audio" control) and subtitleStyle with any of size (percent, 50 to 200), color (#rrggbb), background (box or shadow), font (default, system or serif) and position (0 to 40, how far the captions are raised).
+    For server, source, quality, audio and subtitle, send back a value exactly as its list gives it. quality also takes a label, such as "720p", so you can pin a rendition without reading the list. A server picked this way is remembered for the viewer, as a pick from the player's own menu is.
+    The lists change while a title plays: subtitles arrive, a failing server hands over to the next, and each server brings its own qualities and audio. vidrift:state follows all of it, so draw your menus from the latest one. audios is empty when there is only one track. A server's state is "ready" once it has played here, "failed" if it had nothing, and empty before it is tried. currentTime is a snapshot; vidrift:progress keeps time.
+
+When a command is refused
+
+vidrift:command-error names the command, for vidrift:set the field, and a reason. The other fields of the same message still apply.
+
+    invalid: a value that is not in its list, or out of range.
+    click-required: the viewer has to click inside the player first. Browsers turn sound on and open the Cast picker only from a click in the frame that plays, so unmuting can come back with this, and the video carries on muted. On some visits the player first checks the page it is embedded in; until the viewer's first click in the player, those take only pause and get-state.
+    not-ready: vidrift:skip before the stream has loaded.
+    unavailable: vidrift:cast with nothing to cast to. cast in the state tells you before you offer it.
+
+Casting
+
+A device picker opens only from a click inside the player, and a message is not one. So vidrift:cast brings the controls up with the player's Cast button marked "Click to cast" for eight seconds (shown even with hide=cast), answers click-required, and the viewer's click on it starts casting.
+Pause behind your menu, plus a quality list of your own
+Copy
+
+const EMBED = "https://embed.vidrift.net";
+const send = (msg) => iframe.contentWindow.postMessage(msg, EMBED);
+let state = null, wasPlaying = false;
+
+iframe.addEventListener("load", () => send({ type: "vidrift:get-state" }));
+window.addEventListener("message", (e) => {
+  if (e.origin !== EMBED) return;
+  if (e.data.type === "vidrift:state") {
+    state = e.data;
+    drawQualityMenu(state.qualities, state.quality);
+  }
+  if (e.data.type === "vidrift:command-error") console.warn(e.data.reason, e.data);
+});
+
+function openMenu() {
+  wasPlaying = state && !state.paused;
+  send({ type: "vidrift:pause" });
+}
+function closeMenu() {
+  if (wasPlaying) send({ type: "vidrift:play" });
+}
+
+// From your own buttons:
+send({ type: "vidrift:set", quality: "720p" });
+send({ type: "vidrift:skip", seconds: -10 });
+send({ type: "vidrift:set", subtitle: "en", subtitleStyle: { size: 120 } });
+
+Menus on phones
+
+On an upright phone a 16:9 player is about 220px tall, so its menus cover it. That works with no code. If you can add a few lines to your page, there are two better ways.
+Let the player cover your page
+
+Add fs=parent&mobileSheets=fullscreen. When the viewer opens a menu the player sends vidrift:fullscreen with fill: true: make the box around the iframe cover the window and answer vidrift:fullscreen-state. The picture moves to the top with the menu under it, the phone stays upright, and closing the menu sends on: false to put the player back. It works on iPhones too, because it is not the browser's full screen. Change only the box's style: moving the iframe in the page reloads it.
+Copy
+
+/* CSS */
+.player-box.fills {
+  position: fixed !important; inset: 0; z-index: 9999;
+  height: 100dvh !important; padding: 0 !important; background: #000;
+}
+
+// JavaScript; box is the element around the iframe
+const EMBED = "https://embed.vidrift.net";
+const tell = (on) => iframe.contentWindow.postMessage(
+  { type: "vidrift:fullscreen-state", on }, EMBED);
+
+window.addEventListener("message", (e) => {
+  if (e.origin !== EMBED || e.data.type !== "vidrift:fullscreen") return;
+  const { on, fill } = e.data;
+  if (fill || box.classList.contains("fills")) {
+    box.classList.toggle("fills", on);   // a menu opened or closed
+    tell(on);
+  } else if (on) box.requestFullscreen();  // the full screen button
+  else document.exitFullscreen();
+});
+document.addEventListener("fullscreenchange", () => tell(document.fullscreenElement === box));
+
+Draw the menus yourself
+
+Add mobileSheets=true and answer the panel message with a sheet in your own design.
+Delegated sheet
+Copy
+
+window.addEventListener("message", async (e) => {
+  if (e.origin !== "https://embed.vidrift.net") return;
+  if (e.data.type !== "vidrift:mobile-panel") return;
+  // e.data.panel: "settings" | "subtitles" | "source"
+  // e.data.options: [{ option, value, label, group, desc? }]
+  //   "settings" carries quality, audio, speed and fit (video size)
+  // e.data.current: selected now, e.g. { quality: "auto", fit: "contain" }
+  const chosen = await showYourSheet(e.data.options);
+  iframe.contentWindow.postMessage({
+    type: "vidrift:mobile-option",
+    option: chosen.option, // use the chosen option's own field, not the panel name
+    value: chosen.value
+  }, "https://embed.vidrift.net");
+});
+
+    The settings panel always has a quality group. When the stream offers nothing to choose it is a single Auto entry, and its desc says why; show desc under the label when it is present.
+    fit takes contain (Fit), cover (Fill) or fill (Stretch).
+    In fullscreen the player opens its own menu instead of asking for yours: only the player is on screen there, so your sheet would open behind it.
+
+Notes and limits
+
+    hls.js ships inside every embed page. There are no dependencies to add on your side.
+    Mobile-responsive, with iOS Safari fullscreen via webkitEnterFullscreen. That is Safari's own player, so on iPhone the player's menus are available outside fullscreen only.
+    Embeds are rate-limited per client. Normal traffic never touches the limit; scripted bulk fetching does.
+    Public embeds carry a single ad. That is what pays for the bandwidth.
+    Metadata and artwork come from TMDB. VidRift is not endorsed or certified by TMDB.
+    Issues and takedown requests reach a human on Discord.
+
+Changes
+16 December 2026
+
+    New player design: one control row, one settings menu, an episode drawer beside the video. Every existing embed has it already; there is nothing to change on your side.
+    New settings panel: tiles for quality, server, subtitles and audio, all playback options on one page, and a sleep timer. Subtitles are grouped by language.
+    Phones have a mute button, beside full screen.
+    New: mobileSheets=fullscreen, for menus that cover your page on upright phones.
+    brand, caps and showTitle no longer do anything. The title is always shown, labels are always in sentence case, and the loading screen carries brandLogo. URLs that still have them keep working.

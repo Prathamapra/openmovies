@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en" class="dark" data-theme="nothing" data-mode="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#000000" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="openmovies-app" content="1" />
+    <title>Open Movies — Movies, TV Shows &amp; Anime</title>
+    <meta name="description" content="Stream and discover movies, TV series, and anime with live catalogs and instant playback." />
+    <meta property="og:title" content="Open Movies — Movies, TV Shows &amp; Anime" />
+    <meta property="og:description" content="Stream and discover movies, TV series, and anime with live catalogs and instant playback." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('openmovies_theme') === 'classic' ? 'classic' : 'nothing';
+          var m = localStorage.getItem('openmovies_mode') === 'light' ? 'light' : 'dark';
+          var r = document.documentElement;
+          r.dataset.theme = t;
+          r.dataset.mode = m;
+          r.classList.toggle('dark', m === 'dark');
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) {
+            meta.setAttribute('content', m === 'light' ? (t === 'nothing' ? '#F5F5F5' : '#FAFAFA') : (t === 'nothing' ? '#000000' : '#070709'));
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Doto:ROND,wght@100,600..800&family=Outfit:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="bg-[var(--om-bg)] text-[var(--om-text)] antialiased selection:bg-[var(--om-accent)]/30 selection:text-white">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

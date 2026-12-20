@@ -1,0 +1,175 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Also publish as a GitHub Release attachment"
+        type: boolean
+        required: false
+        default: true
+      allow_ephemeral_key:
+        description: "Allow temporary random signing key (breaks updates in Obtainium)"
+        type: boolean
+        required: false
+        default: false
+  push:
+    branches: [main, master]
+    paths:
+      - "android/**"
+      - ".github/workflows/build-apk.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Prepare consistent release signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.OPENMOVIES_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.OPENMOVIES_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.OPENMOVIES_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.OPENMOVIES_KEY_PASSWORD }}
+          ALLOW_EPHEMERAL: ${{ inputs.allow_ephemeral_key || 'false' }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            if [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+              echo "::error::OPENMOVIES_KEYSTORE_BASE64 is set, but one of OPENMOVIES_KEYSTORE_PASSWORD, OPENMOVIES_KEY_ALIAS, or OPENMOVIES_KEY_PASSWORD is missing."
+              exit 1
+            fi
+            if ! printf '%s' "$KEYSTORE_B64" | tr -d '\n\r\t "' | base64 -d > "${{ runner.temp }}/release.jks"; then
+              echo "::error::OPENMOVIES_KEYSTORE_BASE64 is not valid base64. Copy only the raw base64 output of openmovies-release.jks (no prompt, quotes, or extra text)."
+              exit 1
+            fi
+            if ! KEYTOOL_ERR="$(keytool -list -keystore "${{ runner.temp }}/release.jks" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" 2>&1 >/dev/null)"; then
+              KS_BYTES="$(wc -c < "${{ runner.temp }}/release.jks" | tr -d ' ')"
+              echo "::error::Keystore check failed (decoded ${KS_BYTES} bytes, alias='${KEY_ALIAS}'): ${KEYTOOL_ERR}"
+              exit 1
+            fi
+            echo "OPENMOVIES_KEYSTORE_PATH=${{ runner.temp }}/release.jks" >> "$GITHUB_ENV"
+            echo "OPENMOVIES_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "OPENMOVIES_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "OPENMOVIES_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "SIGNING_MODE=persistent" >> "$GITHUB_ENV"
+          elif [ "$ALLOW_EPHEMERAL" = "true" ]; then
+            echo "::warning::Using a temporary signing key because OPENMOVIES_KEYSTORE_BASE64 is not set. Future updates will fail in Obtainium with a hash mismatch."
+            keytool -genkeypair -v \
+              -keystore "${{ runner.temp }}/release.jks" \
+              -alias openmovies \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass openmovies123 -keypass openmovies123 \
+              -dname "CN=OpenMovies, OU=App, O=OpenMovies, L=Web, S=Web, C=US"
+            echo "OPENMOVIES_KEYSTORE_PATH=${{ runner.temp }}/release.jks" >> "$GITHUB_ENV"
+            echo "OPENMOVIES_KEYSTORE_PASSWORD=openmovies123" >> "$GITHUB_ENV"
+            echo "OPENMOVIES_KEY_ALIAS=openmovies" >> "$GITHUB_ENV"
+            echo "OPENMOVIES_KEY_PASSWORD=openmovies123" >> "$GITHUB_ENV"
+            echo "SIGNING_MODE=ephemeral" >> "$GITHUB_ENV"
+          else
+            echo "::error::Missing OPENMOVIES_KEYSTORE_BASE64 secret. Without a saved keystore, every build gets a random signing key and Obtainium rejects updates with a hash mismatch. Add OPENMOVIES_KEYSTORE_BASE64, OPENMOVIES_KEYSTORE_PASSWORD, OPENMOVIES_KEY_ALIAS, and OPENMOVIES_KEY_PASSWORD in GitHub Settings → Secrets and variables → Actions."
+            exit 1
+          fi
+          echo "OPENMOVIES_VERSION_CODE=$((RUN_NUMBER + 2))" >> "$GITHUB_ENV"
+          echo "OPENMOVIES_VERSION_NAME=2.0.${RUN_NUMBER}" >> "$GITHUB_ENV"
+
+      - name: Bundle Doto dot-matrix font for Nothing theme
+        run: |
+          mkdir -p android/app/src/main/assets/fonts
+          curl -fSL --retry 2 --max-time 20 \
+            "https://raw.githubusercontent.com/google/fonts/main/ofl/doto/Doto%5BROND%2Cwght%5D.ttf" \
+            -o android/app/src/main/assets/fonts/doto.ttf || true
+          if [ -f android/app/src/main/assets/fonts/doto.ttf ]; then
+            SIZE="$(wc -c < android/app/src/main/assets/fonts/doto.ttf | tr -d ' ')"
+            if [ "$SIZE" -lt 10000 ]; then rm -f android/app/src/main/assets/fonts/doto.ttf; fi
+          fi
+
+      - name: Build signed OpenMovies.apk
+        working-directory: android
+        run: |
+          gradle assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/OpenMovies-release.apk "${{ runner.temp }}/OpenMovies.apk"
+
+      - name: Compute APK signing certificate SHA-256
+        run: |
+          CERT_SHA256="$(keytool -printcert -jarfile "${{ runner.temp }}/OpenMovies.apk" | grep -m1 'SHA256:' | sed 's/.*SHA256:[[:space:]]*//' | tr -d ' ')"
+          if [ -z "$CERT_SHA256" ]; then
+            CERT_SHA256="$(sha256sum "${{ runner.temp }}/OpenMovies.apk" | awk '{print $1}')"
+          fi
+          echo "CERT_SHA256=$CERT_SHA256" >> "$GITHUB_ENV"
+          echo "### Open Movies APK v${OPENMOVIES_VERSION_NAME} (versionCode ${OPENMOVIES_VERSION_CODE})" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Signing mode: \`${SIGNING_MODE}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Signing cert SHA-256: \`${CERT_SHA256}\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload OpenMovies.apk artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenMovies-APK
+          path: ${{ runner.temp }}/OpenMovies.apk
+          if-no-files-found: error
+
+      - name: Publish GitHub Release with OpenMovies.apk
+        if: inputs.publish_release == true || github.event.inputs.publish_release == 'true' || github.event_name == 'push'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-v${{ github.run_number }}
+          name: Open Movies Android APK v2.0.${{ github.run_number }}
+          body: |
+            Standalone native Android APK v2.0.${{ github.run_number }} (versionCode ${{ env.OPENMOVIES_VERSION_CODE }}).
+
+            - Signing mode: `${{ env.SIGNING_MODE }}`
+            - Signing cert SHA-256: `${{ env.CERT_SHA256 }}`
+          files: ${{ runner.temp }}/OpenMovies.apk
+
+      - name: Stage OpenMovies.apk in public/ for Cloudflare site
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+          REPO_SLUG: ${{ github.repository }}
+        run: |
+          mkdir -p public
+          cp "${{ runner.temp }}/OpenMovies.apk" public/OpenMovies.apk
+          RELEASE_URL="https://github.com/${REPO_SLUG}/releases/download/apk-v${RUN_NUMBER}/OpenMovies.apk"
+          BUILT_AT="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+          cat > public/apk-manifest.json <<EOF
+          {
+            "apkUrl": "${RELEASE_URL}",
+            "directPath": "/OpenMovies.apk",
+            "version": "2.0.${RUN_NUMBER}",
+            "builtAt": "${BUILT_AT}"
+          }
+          EOF
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/OpenMovies.apk public/apk-manifest.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Publish OpenMovies.apk v2.0.${RUN_NUMBER} to Cloudflare site"
+            git pull --rebase --autostash || true
+            git push || echo "Notice: Could not push public/OpenMovies.apk to branch; GitHub Release APK is still live."
+          fi
+
+      - name: Deploy updated site with APK to Cloudflare (optional)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ]; then
+            npm ci
+            npm run deploy
+          else
+            echo "CLOUDFLARE_API_TOKEN secret not set; skipping automatic Wrangler deploy."
+          fi
