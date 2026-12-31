@@ -8,8 +8,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.Callable
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 class CatalogRepository(context: Context) {
@@ -19,6 +21,12 @@ class CatalogRepository(context: Context) {
     private val mainHandler = Handler(Looper.getMainLooper())
 
     companion object {
+        private val detailsMemCache = ConcurrentHashMap<String, MediaItem>()
+        private val animeMappingMemCache = ConcurrentHashMap<String, AnimeTmdbMapping>()
+        private val prefetchInFlight: MutableSet<String> = Collections.synchronizedSet(HashSet<String>())
+        @Volatile private var edgeHealthCacheMap: Map<String, Boolean> = emptyMap()
+        @Volatile private var edgeHealthCacheAt: Long = 0L
+        private const val EDGE_HEALTH_TTL_MS = 3L * 60L * 1000L
         private val COUNTRY_LANG_MAP = mapOf(
             "united states" to listOf("English"),
             "united kingdom" to listOf("English"),
@@ -969,5 +977,87 @@ class CatalogRepository(context: Context) {
             conn.responseCode
             conn.disconnect()
         }
+    }
+
+    fun getCachedDetails(item: MediaItem): MediaItem? {
+        if (!item.imdbId.startsWith("tt", true)) return null
+        return detailsMemCache[item.imdbId.lowercase(Locale.US)]
+    }
+
+    fun getCachedAnimeMapping(anilistId: String): AnimeTmdbMapping? {
+        val numericId = anilistId.removePrefix("al-").trim()
+        return if (numericId.isNotEmpty()) animeMappingMemCache[numericId] else null
+    }
+
+    fun prefetchDetails(item: MediaItem) {
+        if (item.mediaType == "anime") {
+            val alId = item.resolvedAnilistId()
+            if (alId.isEmpty() || !alId.all { it.isDigit() }) return
+            if (!item.malId.isNullOrBlank() && animeMappingMemCache.containsKey(alId)) return
+            val key = "al:$alId"
+            if (!prefetchInFlight.add(key)) return
+            executor.execute {
+                try {
+                    fetchAnimeMapping(alId)?.let { animeMappingMemCache[alId] = it }
+                } catch (_: Throwable) {
+                } finally {
+                    prefetchInFlight.remove(key)
+                }
+            }
+            return
+        }
+
+        if (!item.tmdbId.isNullOrBlank() || !item.imdbId.startsWith("tt", true)) return
+        val cleanId = item.imdbId.lowercase(Locale.US)
+        if (detailsMemCache.containsKey(cleanId)) return
+        val key = "tt:$cleanId"
+        if (!prefetchInFlight.add(key)) return
+        executor.execute {
+            try {
+                fetchDetails(cleanId, item.mediaType)?.let { detailsMemCache[cleanId] = it }
+            } catch (_: Throwable) {
+            } finally {
+                prefetchInFlight.remove(key)
+            }
+        }
+    }
+
+    fun fetchEdgeServerHealth(baseUrl: String, force: Boolean = false): Map<String, Boolean> {
+        val now = System.currentTimeMillis()
+        if (!force && edgeHealthCacheMap.isNotEmpty() && (now - edgeHealthCacheAt) < EDGE_HEALTH_TTL_MS) {
+            return edgeHealthCacheMap
+        }
+        val base = normalizeCastBaseUrl(baseUrl) ?: return edgeHealthCacheMap
+        val raw = runCatching {
+            val conn = (URL("$base/api/servers/health").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 3500
+                readTimeout = 3500
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", "Mozilla/5.0 (compatible; OpenMoviesAndroid/2.0)")
+            }
+            val code = conn.responseCode
+            val text = if (code in 200..299) {
+                conn.inputStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+            } else null
+            conn.disconnect()
+            text
+        }.getOrNull() ?: return edgeHealthCacheMap
+
+        val parsed = HashMap<String, Boolean>()
+        runCatching {
+            val servers = JSONObject(raw).optJSONObject("servers") ?: return@runCatching
+            val keys = servers.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val obj = servers.optJSONObject(k) ?: continue
+                parsed[k] = obj.optBoolean("ok", true)
+            }
+        }
+        if (parsed.isNotEmpty()) {
+            edgeHealthCacheMap = parsed
+            edgeHealthCacheAt = System.currentTimeMillis()
+        }
+        return edgeHealthCacheMap
     }
 }

@@ -423,9 +423,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openPlayer(item: MediaItem) {
+        repo.prefetchDetails(item)
+        val prog = userStore.getWatchProgress(item)
         userStore.recordHistory(item)
         val intent = Intent(this, PlayerActivity::class.java).apply {
             putExtra("media_json", item.toJson().toString())
+            if (prog != null) {
+                putExtra("resume_season", prog.season)
+                putExtra("resume_episode", prog.episode)
+                putExtra("resume_dub", prog.dub)
+                putExtra("resume_pos_sec", prog.positionSec)
+            }
         }
         startActivity(intent)
     }
@@ -682,20 +690,26 @@ class MainActivity : AppCompatActivity() {
         body.addView(heroDotsRow)
 
         // Carousels
-        continueAdapter = MediaAdapter(posterLoader, isHorizontal = true, onClick = ::openPlayer)
+        continueAdapter = MediaAdapter(
+            posterLoader,
+            isHorizontal = true,
+            onClick = ::openPlayer,
+            onFocus = { repo.prefetchDetails(it) },
+            progressProvider = { userStore.getWatchProgress(it) }
+        )
         continueSection = createCarouselSection("Continue Watching", continueAdapter)
         body.addView(continueSection)
 
-        trendingMoviesAdapter = MediaAdapter(posterLoader, isHorizontal = true, onClick = ::openPlayer)
+        trendingMoviesAdapter = MediaAdapter(posterLoader, isHorizontal = true, onClick = ::openPlayer, onFocus = { repo.prefetchDetails(it) })
         body.addView(createCarouselSection("Trending Movies", trendingMoviesAdapter))
 
-        trendingTvAdapter = MediaAdapter(posterLoader, isHorizontal = true, onClick = ::openPlayer)
+        trendingTvAdapter = MediaAdapter(posterLoader, isHorizontal = true, onClick = ::openPlayer, onFocus = { repo.prefetchDetails(it) })
         body.addView(createCarouselSection("Trending TV Shows", trendingTvAdapter))
 
-        trendingAnimeAdapter = MediaAdapter(posterLoader, isHorizontal = true, onClick = ::openPlayer)
+        trendingAnimeAdapter = MediaAdapter(posterLoader, isHorizontal = true, onClick = ::openPlayer, onFocus = { repo.prefetchDetails(it) })
         body.addView(createCarouselSection("Trending Anime", trendingAnimeAdapter))
 
-        topRatedAdapter = MediaAdapter(posterLoader, isHorizontal = true, onClick = ::openPlayer)
+        topRatedAdapter = MediaAdapter(posterLoader, isHorizontal = true, onClick = ::openPlayer, onFocus = { repo.prefetchDetails(it) })
         body.addView(createCarouselSection("Top Rated Worldwide", topRatedAdapter))
 
         body.addView(
@@ -765,7 +779,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        val instagramBtn = iconButton("Instagram", "https://instagram.com/thamapra", 12) { canvas, w, h, tint ->
+        val instagramBtn = iconButton("Instagram", "https://instagram.com/bhatpratham0", 12) { canvas, w, h, tint ->
             val stroke = w * 0.085f
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = tint
@@ -981,7 +995,7 @@ class MainActivity : AppCompatActivity() {
             visibility = View.GONE
             progressTintList = ColorStateList.valueOf(Color.parseColor(UiHelpers.COLOR_ACCENT))
         }
-        discoverAdapter = MediaAdapter(posterLoader, isHorizontal = false, onClick = ::openPlayer)
+        discoverAdapter = MediaAdapter(posterLoader, isHorizontal = false, onClick = ::openPlayer, onFocus = { repo.prefetchDetails(it) })
         val rv = RecyclerView(this).apply {
             layoutManager = GridLayoutManager(this@MainActivity, 3)
             adapter = discoverAdapter
@@ -1337,7 +1351,7 @@ class MainActivity : AppCompatActivity() {
             visibility = View.GONE
             progressTintList = ColorStateList.valueOf(Color.parseColor(UiHelpers.COLOR_ACCENT))
         }
-        animeAdapter = MediaAdapter(posterLoader, isHorizontal = false, onClick = ::openPlayer)
+        animeAdapter = MediaAdapter(posterLoader, isHorizontal = false, onClick = ::openPlayer, onFocus = { repo.prefetchDetails(it) })
         val rv = RecyclerView(this).apply {
             layoutManager = GridLayoutManager(this@MainActivity, 3)
             adapter = animeAdapter
@@ -1486,7 +1500,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, UiHelpers.dp(this@MainActivity, 8), 0, UiHelpers.dp(this@MainActivity, 8))
         }
 
-        searchAdapter = MediaAdapter(posterLoader, isHorizontal = false, onClick = ::openPlayer)
+        searchAdapter = MediaAdapter(posterLoader, isHorizontal = false, onClick = ::openPlayer, onFocus = { repo.prefetchDetails(it) })
         val rv = RecyclerView(this).apply {
             layoutManager = GridLayoutManager(this@MainActivity, 3)
             adapter = searchAdapter
@@ -1596,13 +1610,19 @@ class MainActivity : AppCompatActivity() {
         body.addView(dlCard)
 
         // Watchlist Carousel
-        libraryWatchlistAdapter = MediaAdapter(posterLoader, isHorizontal = true, onClick = ::openPlayer)
+        libraryWatchlistAdapter = MediaAdapter(posterLoader, isHorizontal = true, onClick = ::openPlayer, onFocus = { repo.prefetchDetails(it) })
         libraryWatchlistSection = createCarouselSection("My Watchlist", libraryWatchlistAdapter)
         libraryWatchlistSection.setPadding(0, 0, 0, UiHelpers.dp(this@MainActivity, 16))
         body.addView(libraryWatchlistSection)
 
         // History Carousel
-        libraryHistoryAdapter = MediaAdapter(posterLoader, isHorizontal = true, onClick = ::openPlayer)
+        libraryHistoryAdapter = MediaAdapter(
+            posterLoader,
+            isHorizontal = true,
+            onClick = ::openPlayer,
+            onFocus = { repo.prefetchDetails(it) },
+            progressProvider = { userStore.getWatchProgress(it) }
+        )
         libraryHistorySection = createCarouselSection("Recently Watched", libraryHistoryAdapter)
         libraryHistorySection.setPadding(0, 0, 0, UiHelpers.dp(this@MainActivity, 16))
         body.addView(libraryHistorySection)

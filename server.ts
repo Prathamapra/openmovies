@@ -12,6 +12,7 @@ import {
   getCastSession,
   isValidCastCode,
 } from './backend/cast';
+import { getServerHealthSnapshot } from './backend/health';
 import {
   fetchImdbSuggestions,
   fetchLiveCatalog,
@@ -632,6 +633,13 @@ app.delete('/api/cast/sessions/:code', async (c) => {
   c.header('Cache-Control', 'no-store');
   await deleteCastSession(c.env?.DB, code);
   return c.json({ ok: true });
+});
+
+app.get('/api/servers/health', async (c) => {
+  const force = c.req.query('refresh') === '1';
+  const snapshot = await getServerHealthSnapshot(force);
+  c.header('Cache-Control', force ? 'no-store' : 'public, max-age=120');
+  return c.json(snapshot);
 });
 
 export default app;

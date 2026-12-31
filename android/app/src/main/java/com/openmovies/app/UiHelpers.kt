@@ -632,7 +632,9 @@ object UiHelpers {
 class MediaAdapter(
     private val posterLoader: PosterLoader,
     private val isHorizontal: Boolean,
-    private val onClick: (MediaItem) -> Unit
+    private val onClick: (MediaItem) -> Unit,
+    private val onFocus: ((MediaItem) -> Unit)? = null,
+    private val progressProvider: ((MediaItem) -> WatchProgress?)? = null
 ) : RecyclerView.Adapter<MediaAdapter.Holder>() {
 
     private var items: List<MediaItem> = emptyList()
@@ -646,6 +648,9 @@ class MediaAdapter(
         val root: LinearLayout,
         val posterView: ImageView,
         val badgeView: TextView,
+        val progressBadgeView: TextView,
+        val progressTrackView: FrameLayout,
+        val progressFillView: View,
         val titleView: TextView,
         val metaView: TextView
     ) : RecyclerView.ViewHolder(root)
@@ -721,8 +726,44 @@ class MediaAdapter(
             }
         }
 
+        val progressBadgeView = TextView(ctx).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+            setTypeface(UiHelpers.monoTypeface(), Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            isSingleLine = true
+            ellipsize = TextUtils.TruncateAt.END
+            background = UiHelpers.roundedBg("#D9000000", 5, ctx, "#33FFFFFF")
+            setPadding(UiHelpers.dp(ctx, 6), UiHelpers.dp(ctx, 2), UiHelpers.dp(ctx, 6), UiHelpers.dp(ctx, 2))
+            visibility = View.GONE
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.START
+            ).apply {
+                setMargins(UiHelpers.dp(ctx, 6), 0, UiHelpers.dp(ctx, 6), UiHelpers.dp(ctx, 8))
+            }
+        }
+
+        val progressFillView = View(ctx).apply {
+            setBackgroundColor(Color.parseColor(UiHelpers.COLOR_ACCENT))
+            layoutParams = FrameLayout.LayoutParams(0, FrameLayout.LayoutParams.MATCH_PARENT)
+        }
+
+        val progressTrackView = FrameLayout(ctx).apply {
+            setBackgroundColor(Color.parseColor("#66000000"))
+            visibility = View.GONE
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                UiHelpers.dp(ctx, 3),
+                Gravity.BOTTOM
+            )
+            addView(progressFillView)
+        }
+
         frame.addView(posterView)
         frame.addView(badgeView)
+        frame.addView(progressBadgeView)
+        frame.addView(progressTrackView)
 
         val titleView = TextView(ctx).apply {
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
@@ -746,12 +787,16 @@ class MediaAdapter(
         root.addView(titleView)
         root.addView(metaView)
 
-        return Holder(root, posterView, badgeView, titleView, metaView)
+        return Holder(root, posterView, badgeView, progressBadgeView, progressTrackView, progressFillView, titleView, metaView)
     }
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val item = items[position]
         holder.titleView.text = item.title
+
+        val prog = progressProvider?.invoke(item)
+        val badgeText = prog?.formatBadge().orEmpty()
+        val relText = if (prog != null && prog.updatedAt > 0L) UserStore.formatRelativeTime(prog.updatedAt) else ""
 
         val typeLabel = when (item.mediaType) {
             "anime" -> "Anime"
@@ -759,7 +804,34 @@ class MediaAdapter(
             else -> "Movie"
         }
         val yearStr = item.year?.toString() ?: ""
-        holder.metaView.text = listOf(yearStr, typeLabel).filter { it.isNotEmpty() }.joinToString(" · ")
+        holder.metaView.text = if (relText.isNotEmpty() && prog?.shouldShowResumeBanner() == true) {
+            "Last seen $relText"
+        } else {
+            listOf(yearStr, typeLabel).filter { it.isNotEmpty() }.joinToString(" · ")
+        }
+
+        if (badgeText.isNotEmpty() && prog != null) {
+            holder.progressBadgeView.visibility = View.VISIBLE
+            holder.progressBadgeView.text = badgeText
+            val pct = prog.progressPercent()
+            if (pct > 0) {
+                holder.progressTrackView.visibility = View.VISIBLE
+                holder.progressTrackView.post {
+                    val totalW = holder.progressTrackView.width
+                    if (totalW > 0) {
+                        holder.progressFillView.layoutParams = FrameLayout.LayoutParams(
+                            ((totalW * pct) / 100).coerceAtLeast(UiHelpers.dp(holder.progressTrackView.context, 4)),
+                            FrameLayout.LayoutParams.MATCH_PARENT
+                        )
+                    }
+                }
+            } else {
+                holder.progressTrackView.visibility = View.GONE
+            }
+        } else {
+            holder.progressBadgeView.visibility = View.GONE
+            holder.progressTrackView.visibility = View.GONE
+        }
 
         if (item.rating != null && item.rating > 0) {
             holder.badgeView.visibility = View.VISIBLE
@@ -774,6 +846,14 @@ class MediaAdapter(
         posterLoader.load(item.posterUrl, metahubFallback, holder.posterView)
 
         holder.root.setOnClickListener { onClick(item) }
+        holder.root.setOnFocusChangeListener { v, hasFocus ->
+            val scale = if (hasFocus) 1.04f else 1f
+            v.animate().scaleX(scale).scaleY(scale).setDuration(110).start()
+            v.elevation = if (hasFocus) UiHelpers.dp(v.context, 8).toFloat() else 0f
+            if (hasFocus) {
+                onFocus?.invoke(item)
+            }
+        }
     }
 
     override fun getItemCount(): Int = items.size

@@ -19,6 +19,7 @@ import {
   sendTvCastCommand,
   writePairedTvCode,
 } from './utils/castClient';
+import { clearWatchProgress, readWatchProgress } from './utils/watchProgress';
 
 const WATCHLIST_STORAGE_KEY = 'openmovies_watchlist_v1';
 const HISTORY_STORAGE_KEY = 'openmovies_history_v1';
@@ -125,13 +126,26 @@ export default function App() {
   }, []);
 
   const handlePlayMovie = useCallback(
-    (movie: Movie, season = 1, episode = 1) => {
+    (movie: Movie, season?: number, episode?: number) => {
       if (activePage !== 'watch' && activePage !== 'tv') {
         setPreviousPage(activePage);
       }
+      const savedProg = readWatchProgress(movie);
+      const nextSeason =
+        season !== undefined
+          ? Math.max(1, season)
+          : savedProg?.season
+            ? Math.max(1, savedProg.season)
+            : 1;
+      const nextEpisode =
+        episode !== undefined
+          ? Math.max(1, episode)
+          : savedProg?.episode
+            ? Math.max(1, savedProg.episode)
+            : 1;
       setActiveMovie(movie);
-      setPlaySeason(Math.max(1, season));
-      setPlayEpisode(Math.max(1, episode));
+      setPlaySeason(nextSeason);
+      setPlayEpisode(nextEpisode);
       setActivePage('watch');
       if (typeof window !== 'undefined' && window.location.pathname === '/tv') {
         window.history.pushState({}, '', '/');
@@ -182,6 +196,7 @@ export default function App() {
 
   const handleClearHistory = useCallback(() => {
     setRecentMovies([]);
+    clearWatchProgress();
   }, []);
 
   return (
@@ -320,7 +335,7 @@ export default function App() {
             </button>
             <span className="hidden sm:inline text-[var(--om-border-strong)]" aria-hidden="true">|</span>
             <a
-              href="https://instagram.com/thamapra"
+              href="https://instagram.com/bhatpratham0"
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center justify-center p-1 text-[var(--om-text-secondary)] hover:text-[var(--om-text)] transition-colors"

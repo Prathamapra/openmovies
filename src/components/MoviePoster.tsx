@@ -1,12 +1,20 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Bookmark, Play } from 'lucide-react';
 import { Movie } from '../types/movie';
+import { prefetchTitleMetadata } from '../utils/serverHealth';
+import {
+  WatchProgressEntry,
+  formatProgressBadge,
+  formatRelativeTime,
+  getProgressPercent,
+} from '../utils/watchProgress';
 
 interface MoviePosterProps {
   movie: Movie;
   onPlay: (movie: Movie) => void;
   isSaved: boolean;
   onToggleSave: (movie: Movie) => void;
+  progress?: WatchProgressEntry | null;
 }
 
 const DEFAULT_PALETTE = {
@@ -57,10 +65,32 @@ export const MoviePoster: React.FC<MoviePosterProps> = ({
   onPlay,
   isSaved,
   onToggleSave,
+  progress,
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
+  const prefetchTimerRef = useRef<number | null>(null);
+  const progressBadge = formatProgressBadge(progress);
+  const progressPct = getProgressPercent(progress);
+  const lastSeenLabel = progress?.updatedAt ? formatRelativeTime(progress.updatedAt) : null;
   const palette = movie.palette || DEFAULT_PALETTE;
   const showImage = Boolean(movie.posterUrl && !imgFailed);
+
+  const schedulePrefetch = () => {
+    if (prefetchTimerRef.current !== null) return;
+    prefetchTimerRef.current = window.setTimeout(() => {
+      prefetchTimerRef.current = null;
+      prefetchTitleMetadata(movie);
+    }, 140);
+  };
+
+  const cancelPrefetch = () => {
+    if (prefetchTimerRef.current !== null) {
+      window.clearTimeout(prefetchTimerRef.current);
+      prefetchTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => cancelPrefetch, []);
 
   const metaParts: string[] = [];
   if (movie.year) metaParts.push(String(movie.year));
@@ -76,11 +106,16 @@ export const MoviePoster: React.FC<MoviePosterProps> = ({
   else metaParts.push(movie.imdbId);
 
   return (
-    <article className="group flex flex-col">
+    <article
+      className="group flex flex-col"
+      onMouseEnter={schedulePrefetch}
+      onMouseLeave={cancelPrefetch}
+    >
       <div className="relative aspect-[3/4] w-full overflow-hidden rounded-lg bg-[var(--om-surface)] border border-[var(--om-border)] transition-colors duration-200 group-hover:border-[var(--om-border-strong)]">
         <button
           type="button"
           onClick={() => onPlay(movie)}
+          onFocus={schedulePrefetch}
           aria-label={`Watch ${movie.title}`}
           className="block w-full h-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--om-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--om-bg)]"
         >
@@ -119,9 +154,26 @@ export const MoviePoster: React.FC<MoviePosterProps> = ({
           <div className="pointer-events-none absolute inset-0 bg-black/65 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-within:opacity-100 flex items-center justify-center">
             <span className="inline-flex items-center gap-2 rounded-md bg-[var(--om-accent)] px-4 py-2 font-mono text-xs font-bold text-white">
               <Play className="w-3.5 h-3.5 fill-current" />
-              Watch
+              {progressBadge ? 'Resume' : 'Watch'}
             </span>
           </div>
+
+          {/* Saved Progress Badge & Bar */}
+          {progressBadge && (
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/60 to-transparent px-2 pt-5 pb-1.5">
+              <span className="inline-block font-mono text-[10px] font-bold text-white tabular-nums truncate max-w-full">
+                {progressBadge}
+              </span>
+              {progressPct > 0 && (
+                <div className="mt-1 h-1 w-full rounded-full bg-white/25 overflow-hidden">
+                  <div
+                    className="h-full bg-[var(--om-accent)]"
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+              )}
+            </div>
+          )}
         </button>
 
         {/* Watchlist Bookmark Button */}
@@ -152,12 +204,16 @@ export const MoviePoster: React.FC<MoviePosterProps> = ({
           {movie.title}
         </button>
         <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[11px] text-[var(--om-text-muted)] tabular-nums truncate">
-          {metaParts.map((part, idx) => (
-            <React.Fragment key={`${part}-${idx}`}>
-              {idx > 0 && <span aria-hidden="true">/</span>}
-              <span>{part}</span>
-            </React.Fragment>
-          ))}
+          {lastSeenLabel ? (
+            <span className="truncate">Last seen {lastSeenLabel}</span>
+          ) : (
+            metaParts.map((part, idx) => (
+              <React.Fragment key={`${part}-${idx}`}>
+                {idx > 0 && <span aria-hidden="true">/</span>}
+                <span>{part}</span>
+              </React.Fragment>
+            ))
+          )}
         </div>
       </div>
     </article>

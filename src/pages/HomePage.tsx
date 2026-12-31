@@ -3,6 +3,7 @@ import { ArrowRight, Bookmark, ChevronLeft, ChevronRight, Download, Globe, Play,
 import { CURATED_ANIME, CURATED_MOVIES, CURATED_TV_SHOWS } from '../data/movies';
 import { Movie } from '../types/movie';
 import { MoviePoster } from '../components/MoviePoster';
+import { readWatchProgress } from '../utils/watchProgress';
 import { BrowserBlockerPanel } from '../components/BrowserBlockerPanel';
 import { useApkStatus } from '../hooks/useApkStatus';
 
@@ -459,6 +460,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   onPlay={onPlayMovie}
                   isSaved={isSaved(movie.imdbId)}
                   onToggleSave={onToggleSave}
+                  progress={readWatchProgress(movie)}
                 />
               ))}
             </div>

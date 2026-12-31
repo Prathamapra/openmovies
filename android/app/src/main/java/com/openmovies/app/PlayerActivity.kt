@@ -32,6 +32,7 @@ import android.webkit.CookieManager
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -77,6 +78,7 @@ class PlayerActivity : AppCompatActivity() {
 
     private lateinit var rootContainer: FrameLayout
     private lateinit var topBar: LinearLayout
+    private var actionBarScroll: HorizontalScrollView? = null
     private lateinit var topDivider: View
     private lateinit var playerBox: FrameLayout
     private lateinit var belowScroll: ScrollView
@@ -115,6 +117,23 @@ class PlayerActivity : AppCompatActivity() {
     private val hideToastRunnable = Runnable {
         if (::tvToastView.isInitialized) tvToastView.visibility = View.GONE
     }
+
+    private var edgeHealthMap: Map<String, Boolean> = emptyMap()
+    private var userPickedServer: Boolean = false
+    private var episodeRangeIdx: Int = 0
+    private var streamLoadSeq: Int = 0
+    private var pageFinishedForSeq: Int = -1
+    private var autoFallbackHops: Int = 0
+    private val fallbackHandler = Handler(Looper.getMainLooper())
+    private var fallbackBannerView: LinearLayout? = null
+    private var autoSkipBtn: TextView? = null
+    private var resumeBarView: LinearLayout? = null
+    private var resumePositionSec: Long = 0L
+    private var lastProgressSavedAtMs: Long = 0L
+    private var lastProgressEntry: WatchProgress? = null
+    private var resumeBannerDismissed: Boolean = false
+    private val slowBannerRunnable = Runnable { showSlowServerBanner() }
+    private val autoHopRunnable = Runnable { handleSlowStreamTimeout() }
 
     private var pairedCastCode: String? = null
     private var receiveCastCode: String? = null
@@ -223,10 +242,36 @@ class PlayerActivity : AppCompatActivity() {
             if (!rawJson.isNullOrBlank()) MediaItem.fromJson(JSONObject(rawJson)) else CuratedCatalog.SEED_MOVIES.first()
         }.getOrDefault(CuratedCatalog.SEED_MOVIES.first())
 
-        activeServerId = when (item.mediaType) {
-            "anime" -> StreamSources.ANIME_SERVERS.first().id
-            "tv" -> StreamSources.TV_SERVERS.first().id
-            else -> StreamSources.MOVIE_SERVERS.first().id
+        // Hydrate immediately from in-memory focus/hover prefetch cache if ready
+        if (item.mediaType == "anime") {
+            repo.getCachedAnimeMapping(item.resolvedAnilistId())?.let { cachedMap ->
+                animeMapping = cachedMap
+                if (item.malId.isNullOrBlank() && !cachedMap.malId.isNullOrBlank()) {
+                    item = item.copy(malId = cachedMap.malId)
+                }
+            }
+        } else if (item.tmdbId.isNullOrBlank()) {
+            repo.getCachedDetails(item)?.let { cached ->
+                item = item.copy(
+                    tmdbId = item.tmdbId ?: cached.tmdbId,
+                    synopsis = item.synopsis ?: cached.synopsis,
+                    runtime = item.runtime ?: cached.runtime,
+                    director = item.director ?: cached.director,
+                    cast = item.cast.ifBlank { cached.cast },
+                    rating = item.rating ?: cached.rating,
+                    posterUrl = item.posterUrl ?: cached.posterUrl,
+                    backdropUrl = item.backdropUrl ?: cached.backdropUrl,
+                    episodes = if (item.episodes.isNotEmpty()) item.episodes else cached.episodes
+                )
+            }
+        }
+
+        val initialServers = serversForCurrentType()
+        activeServerId = if (userStore.isAutoFallbackEnabled()) {
+            userStore.pickBestHealthyServer(initialServers, edgeHealth = edgeHealthMap)?.id
+                ?: initialServers.first().id
+        } else {
+            initialServers.first().id
         }
 
         preferredLanguage = userStore.getPreferredLanguage()
@@ -239,12 +284,28 @@ class PlayerActivity : AppCompatActivity() {
             activeEpisode = intent.getIntExtra("cast_receive_episode", 1).coerceAtLeast(1)
             intent.getStringExtra("cast_receive_server")?.takeIf { it.isNotBlank() }?.let {
                 activeServerId = it
+                userPickedServer = true
             }
             animeDub = intent.getBooleanExtra("cast_receive_dub", false)
             intent.getStringExtra("cast_receive_language")?.takeIf { it.isNotBlank() }?.let {
                 preferredLanguage = it.lowercase()
                 userStore.setPreferredLanguage(preferredLanguage)
             }
+        } else {
+            val savedProg = userStore.getWatchProgress(item)
+            lastProgressEntry = savedProg
+            val rSeason = intent.getIntExtra("resume_season", savedProg?.season ?: 1).coerceAtLeast(1)
+            val rEpisode = intent.getIntExtra("resume_episode", savedProg?.episode ?: 1).coerceAtLeast(1)
+            val rDub = intent.getBooleanExtra("resume_dub", savedProg?.dub ?: false)
+            val rPos = intent.getLongExtra("resume_pos_sec", savedProg?.positionSec ?: 0L).coerceAtLeast(0L)
+            if (item.mediaType == "tv") {
+                activeSeason = rSeason
+                activeEpisode = rEpisode
+            } else if (item.mediaType == "anime") {
+                activeEpisode = rEpisode
+                animeDub = rDub
+            }
+            resumePositionSec = rPos
         }
 
         rootContainer = FrameLayout(this).apply {
@@ -298,15 +359,21 @@ class PlayerActivity : AppCompatActivity() {
             ellipsize = TextUtils.TruncateAt.END
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
+        val dm = resources.displayMetrics
+        val isLandscapeOrTv = UiHelpers.isTvDevice(this) || dm.widthPixels > dm.heightPixels
+
+        val btnPadH = UiHelpers.dp(this, if (isLandscapeOrTv) 10 else 9)
         fullscreenBtn = Button(this).apply {
             text = "Fullscreen"
             isAllCaps = false
             isFocusable = true
+            minWidth = 0
+            minimumWidth = 0
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
             setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
             textSize = 11.5f
             background = UiHelpers.focusableBg(UiHelpers.COLOR_SURFACE, UiHelpers.btnRadiusDp(), this@PlayerActivity, UiHelpers.COLOR_BORDER)
-            setPadding(UiHelpers.dp(this@PlayerActivity, 10), 0, UiHelpers.dp(this@PlayerActivity, 10), 0)
+            setPadding(btnPadH, 0, btnPadH, 0)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiHelpers.dp(this@PlayerActivity, 36)).apply {
                 setMargins(UiHelpers.dp(this@PlayerActivity, 6), 0, 0, 0)
             }
@@ -316,12 +383,14 @@ class PlayerActivity : AppCompatActivity() {
             text = "Server"
             isAllCaps = false
             isFocusable = true
+            minWidth = 0
+            minimumWidth = 0
             visibility = if (UiHelpers.isTvDevice(this@PlayerActivity)) View.VISIBLE else View.GONE
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
             setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
             textSize = 11.5f
             background = UiHelpers.focusableBg(UiHelpers.COLOR_SURFACE, UiHelpers.btnRadiusDp(), this@PlayerActivity, UiHelpers.COLOR_BORDER)
-            setPadding(UiHelpers.dp(this@PlayerActivity, 10), 0, UiHelpers.dp(this@PlayerActivity, 10), 0)
+            setPadding(btnPadH, 0, btnPadH, 0)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiHelpers.dp(this@PlayerActivity, 36)).apply {
                 setMargins(UiHelpers.dp(this@PlayerActivity, 6), 0, 0, 0)
             }
@@ -331,12 +400,14 @@ class PlayerActivity : AppCompatActivity() {
             text = "Cursor"
             isAllCaps = false
             isFocusable = true
+            minWidth = 0
+            minimumWidth = 0
             visibility = if (UiHelpers.isTvDevice(this@PlayerActivity)) View.VISIBLE else View.GONE
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
             setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
             textSize = 11.5f
             background = UiHelpers.focusableBg(UiHelpers.COLOR_SURFACE, UiHelpers.btnRadiusDp(), this@PlayerActivity, UiHelpers.COLOR_BORDER)
-            setPadding(UiHelpers.dp(this@PlayerActivity, 10), 0, UiHelpers.dp(this@PlayerActivity, 10), 0)
+            setPadding(btnPadH, 0, btnPadH, 0)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiHelpers.dp(this@PlayerActivity, 36)).apply {
                 setMargins(UiHelpers.dp(this@PlayerActivity, 6), 0, 0, 0)
             }
@@ -345,9 +416,12 @@ class PlayerActivity : AppCompatActivity() {
         saveBtn = Button(this).apply {
             isAllCaps = false
             isFocusable = true
+            minWidth = 0
+            minimumWidth = 0
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
             setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
             textSize = 11.5f
+            setPadding(btnPadH, 0, btnPadH, 0)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiHelpers.dp(this@PlayerActivity, 36)).apply {
                 setMargins(UiHelpers.dp(this@PlayerActivity, 6), 0, 0, 0)
             }
@@ -360,11 +434,13 @@ class PlayerActivity : AppCompatActivity() {
             text = "Cast"
             isAllCaps = false
             isFocusable = true
+            minWidth = 0
+            minimumWidth = 0
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
             setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
             textSize = 11.5f
             background = UiHelpers.focusableBg(UiHelpers.COLOR_SURFACE, UiHelpers.btnRadiusDp(), this@PlayerActivity, UiHelpers.COLOR_BORDER)
-            setPadding(UiHelpers.dp(this@PlayerActivity, 10), 0, UiHelpers.dp(this@PlayerActivity, 10), 0)
+            setPadding(btnPadH, 0, btnPadH, 0)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiHelpers.dp(this@PlayerActivity, 36)).apply {
                 setMargins(UiHelpers.dp(this@PlayerActivity, 6), 0, 0, 0)
             }
@@ -374,31 +450,48 @@ class PlayerActivity : AppCompatActivity() {
             text = "Download"
             isAllCaps = false
             isFocusable = true
+            minWidth = 0
+            minimumWidth = 0
             setTextColor(Color.WHITE)
             setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
             textSize = 11.5f
             background = UiHelpers.focusableBg(UiHelpers.COLOR_ACCENT, UiHelpers.btnRadiusDp(), this@PlayerActivity, UiHelpers.COLOR_ACCENT, 1, "#FFFFFF", 2)
-            setPadding(UiHelpers.dp(this@PlayerActivity, 10), 0, UiHelpers.dp(this@PlayerActivity, 10), 0)
+            setPadding(btnPadH, 0, btnPadH, 0)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiHelpers.dp(this@PlayerActivity, 36)).apply {
-                setMargins(UiHelpers.dp(this@PlayerActivity, 6), 0, 0, 0)
+                setMargins(if (isLandscapeOrTv) UiHelpers.dp(this@PlayerActivity, 6) else 0, 0, 0, 0)
             }
             setOnClickListener { showDownloadSheet() }
         }
         topBar.addView(backBtn)
         topBar.addView(topTitleView)
-        topBar.addView(serverQuickBtn)
-        topBar.addView(cursorBtn)
-        topBar.addView(fullscreenBtn)
-        topBar.addView(castBtn)
-        topBar.addView(saveBtn)
-        topBar.addView(downloadBtn)
         mainCol.addView(topBar)
+        if (isLandscapeOrTv) {
+            topBar.addView(serverQuickBtn)
+            topBar.addView(cursorBtn)
+            topBar.addView(fullscreenBtn)
+            topBar.addView(castBtn)
+            topBar.addView(saveBtn)
+            topBar.addView(downloadBtn)
+        } else {
+            val mobileActions = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(UiHelpers.dp(this@PlayerActivity, 10), 0, UiHelpers.dp(this@PlayerActivity, 10), UiHelpers.dp(this@PlayerActivity, 8))
+            }
+            mobileActions.addView(downloadBtn)
+            mobileActions.addView(castBtn)
+            mobileActions.addView(saveBtn)
+            mobileActions.addView(fullscreenBtn)
+            actionBarScroll = HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                addView(mobileActions)
+            }
+            mainCol.addView(actionBarScroll)
+        }
         topDivider = UiHelpers.dottedDivider(this)
         mainCol.addView(topDivider)
 
         // Player Frame: cap height on landscape / Android TV so controls & server strip are never clipped
-        val dm = resources.displayMetrics
-        val isLandscapeOrTv = UiHelpers.isTvDevice(this) || dm.widthPixels > dm.heightPixels
         playerHeightNormal = if (isLandscapeOrTv) {
             (dm.heightPixels * 0.62f).toInt().coerceAtLeast(UiHelpers.dp(this, 240))
         } else {
@@ -448,6 +541,53 @@ class PlayerActivity : AppCompatActivity() {
         playerBox.addView(webView)
         playerBox.addView(playerPlaceholder)
         playerBox.addView(playerProgress)
+
+        fallbackBannerView = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = UiHelpers.dp(this@PlayerActivity, 10).toFloat()
+                setColor(Color.parseColor("#E60B0B0F"))
+                setStroke(UiHelpers.dp(this@PlayerActivity, 1), Color.parseColor("#66F59E0B"))
+            }
+            setPadding(UiHelpers.dp(this@PlayerActivity, 12), UiHelpers.dp(this@PlayerActivity, 6), UiHelpers.dp(this@PlayerActivity, 8), UiHelpers.dp(this@PlayerActivity, 6))
+            elevation = UiHelpers.dp(this@PlayerActivity, 28).toFloat()
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.END
+            ).apply {
+                topMargin = UiHelpers.dp(this@PlayerActivity, 10)
+                rightMargin = UiHelpers.dp(this@PlayerActivity, 10)
+            }
+            addView(TextView(this@PlayerActivity).apply {
+                text = "Slow response"
+                setTextColor(Color.parseColor("#FDE68A"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+                setPadding(0, 0, UiHelpers.dp(this@PlayerActivity, 10), 0)
+            })
+            addView(Button(this@PlayerActivity).apply {
+                text = "Next Server"
+                isAllCaps = false
+                isFocusable = true
+                minWidth = 0
+                minimumWidth = 0
+                minHeight = 0
+                minimumHeight = 0
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+                background = UiHelpers.focusableBg(UiHelpers.COLOR_ACCENT, 7, this@PlayerActivity, UiHelpers.COLOR_ACCENT, 1, "#FFFFFF", 2)
+                setPadding(UiHelpers.dp(this@PlayerActivity, 10), UiHelpers.dp(this@PlayerActivity, 5), UiHelpers.dp(this@PlayerActivity, 10), UiHelpers.dp(this@PlayerActivity, 5))
+                setOnClickListener {
+                    switchToNextHealthyServer(markCurrentFailed = true, isAuto = false)
+                }
+            })
+        }
+        playerBox.addView(fallbackBannerView)
         mainCol.addView(playerBox)
 
         // Scrollable controls & details below player
@@ -472,6 +612,24 @@ class PlayerActivity : AppCompatActivity() {
             letterSpacing = if (UiHelpers.IS_NOTHING_THEME) 0.06f else 0f
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         })
+        autoSkipBtn = TextView(this).apply {
+            text = if (userStore.isAutoFallbackEnabled()) "Auto-skip: On" else "Auto-skip: Off"
+            isFocusable = true
+            isClickable = true
+            setTextColor(if (userStore.isAutoFallbackEnabled()) Color.parseColor("#6EE7B7") else Color.parseColor(UiHelpers.COLOR_TEXT_MUTED))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+            background = UiHelpers.focusableBg(UiHelpers.COLOR_BG, 4, this@PlayerActivity, null, 0, "#34D399", 2)
+            setPadding(UiHelpers.dp(this@PlayerActivity, 10), UiHelpers.dp(this@PlayerActivity, 4), UiHelpers.dp(this@PlayerActivity, 10), UiHelpers.dp(this@PlayerActivity, 4))
+            setOnClickListener {
+                val next = !userStore.isAutoFallbackEnabled()
+                userStore.setAutoFallbackEnabled(next)
+                text = if (next) "Auto-skip: On" else "Auto-skip: Off"
+                setTextColor(if (next) Color.parseColor("#6EE7B7") else Color.parseColor(UiHelpers.COLOR_TEXT_MUTED))
+                showTvToast(if (next) "Auto-skip enabled" else "Auto-skip paused")
+            }
+        }
+        serverHeader.addView(autoSkipBtn)
         serverHeader.addView(TextView(this).apply {
             text = UiHelpers.formatHeading("Reload")
             isFocusable = true
@@ -485,12 +643,33 @@ class PlayerActivity : AppCompatActivity() {
         })
         belowCol.addView(serverHeader)
 
-        serverStrip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        belowCol.addView(HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
+        serverStrip = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, 10, this@PlayerActivity, UiHelpers.COLOR_BORDER)
+            setPadding(UiHelpers.dp(this@PlayerActivity, 8), UiHelpers.dp(this@PlayerActivity, 8), UiHelpers.dp(this@PlayerActivity, 8), UiHelpers.dp(this@PlayerActivity, 8))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                setMargins(0, 0, 0, UiHelpers.dp(this@PlayerActivity, 10))
+            }
+        }
+        belowCol.addView(serverStrip)
+
+        resumeBarView = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, 10, this@PlayerActivity, UiHelpers.COLOR_BORDER)
+            setPadding(UiHelpers.dp(this@PlayerActivity, 10), UiHelpers.dp(this@PlayerActivity, 6), UiHelpers.dp(this@PlayerActivity, 10), UiHelpers.dp(this@PlayerActivity, 6))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                setMargins(0, 0, 0, UiHelpers.dp(this@PlayerActivity, 10))
+            }
+        }
+        belowCol.addView(resumeBarView)
+        renderResumeBar()
+
+        episodeControlsContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             setPadding(0, 0, 0, UiHelpers.dp(this@PlayerActivity, 12))
-            addView(serverStrip)
-        })
+        }
+        belowCol.addView(episodeControlsContainer)
 
         shieldStatusView = TextView(this).apply {
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT_SECONDARY))
@@ -498,12 +677,6 @@ class PlayerActivity : AppCompatActivity() {
             setPadding(0, 0, 0, UiHelpers.dp(this@PlayerActivity, 12))
         }
         belowCol.addView(shieldStatusView)
-
-        episodeControlsContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, 0, 0, UiHelpers.dp(this@PlayerActivity, 12))
-        }
-        belowCol.addView(episodeControlsContainer)
 
         detailsView = TextView(this).apply {
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT_SECONDARY))
@@ -531,6 +704,7 @@ class PlayerActivity : AppCompatActivity() {
         updateShieldCounter()
         loadCurrentStream()
         resolveMetadataOnDevice()
+        refreshEdgeHealthSilently()
         if (receiveCastCode != null && receiveCastBaseUrl != null) {
             toggleInlineFullscreen(true)
             showTvHud()
@@ -1097,88 +1271,182 @@ class PlayerActivity : AppCompatActivity() {
         targetView.evaluateJavascript(js, null)
     }
 
+    private fun parseServerDisplay(label: String, index: Int): Pair<String, String> {
+        val parts = label.split("·", limit = 2)
+        return if (parts.size == 2) {
+            val num = parts[0].filter { it.isDigit() }.padStart(2, '0').ifBlank { (index + 1).toString().padStart(2, '0') }
+            num to parts[1].trim()
+        } else {
+            (index + 1).toString().padStart(2, '0') to label
+        }
+    }
+
+    private fun makeServerGridTile(
+        srv: StreamServer,
+        index: Int,
+        active: Boolean,
+        cooling: Boolean,
+        missingReq: Boolean,
+        onSelect: () -> Unit
+    ): LinearLayout {
+        val (num, shortName) = parseServerDisplay(srv.label, index)
+        val statusText = when {
+            active -> "Active"
+            missingReq -> if (item.mediaType == "anime") "MAL" else "TMDB"
+            cooling -> "Slow"
+            else -> "Ready"
+        }
+        val statusColor = when {
+            active -> Color.parseColor("#EEFFFFFF")
+            missingReq || cooling -> Color.parseColor("#FCD34D")
+            else -> Color.parseColor("#6EE7B7")
+        }
+        val tile = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            isFocusable = true
+            isClickable = true
+            background = UiHelpers.focusableBg(
+                if (active) UiHelpers.COLOR_ACCENT else UiHelpers.COLOR_BG,
+                9,
+                this@PlayerActivity,
+                if (active) UiHelpers.COLOR_ACCENT else UiHelpers.COLOR_BORDER,
+                1,
+                "#FFFFFF",
+                2
+            )
+            alpha = if (!active && cooling) 0.58f else 1f
+            setPadding(UiHelpers.dp(this@PlayerActivity, 10), UiHelpers.dp(this@PlayerActivity, 8), UiHelpers.dp(this@PlayerActivity, 10), UiHelpers.dp(this@PlayerActivity, 8))
+            setOnClickListener { onSelect() }
+        }
+        val topRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        topRow.addView(TextView(this).apply {
+            text = num
+            setTextColor(if (active) Color.parseColor("#E6FFFFFF") else Color.parseColor(UiHelpers.COLOR_TEXT_DIM))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            setTypeface(UiHelpers.monoTypeface(), Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        topRow.addView(TextView(this).apply {
+            text = statusText
+            setTextColor(statusColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+            maxLines = 1
+        })
+        tile.addView(topRow)
+        tile.addView(TextView(this).apply {
+            text = shortName
+            setTextColor(if (active) Color.WHITE else Color.parseColor(UiHelpers.COLOR_TEXT))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, UiHelpers.dp(this@PlayerActivity, 4), 0, 0)
+        })
+        return tile
+    }
+
     private fun showServerPickerDialog() {
         val dialog = Dialog(this)
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, 12, this@PlayerActivity, UiHelpers.COLOR_BORDER_STRONG)
-            setPadding(UiHelpers.dp(this@PlayerActivity, 18), UiHelpers.dp(this@PlayerActivity, 16), UiHelpers.dp(this@PlayerActivity, 18), UiHelpers.dp(this@PlayerActivity, 16))
-            layoutParams = ViewGroup.LayoutParams(UiHelpers.dp(this@PlayerActivity, 360), ViewGroup.LayoutParams.WRAP_CONTENT)
+            setPadding(UiHelpers.dp(this@PlayerActivity, 16), UiHelpers.dp(this@PlayerActivity, 16), UiHelpers.dp(this@PlayerActivity, 16), UiHelpers.dp(this@PlayerActivity, 16))
+            layoutParams = ViewGroup.LayoutParams(UiHelpers.dp(this@PlayerActivity, 420), ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         panel.addView(TextView(this).apply {
             text = UiHelpers.formatHeading("Select Stream Server")
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             UiHelpers.markDotHeading(this, bold = true)
-            setPadding(0, 0, 0, UiHelpers.dp(this@PlayerActivity, 10))
+            setPadding(0, 0, 0, UiHelpers.dp(this@PlayerActivity, 12))
         })
-        val listCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val servers = when (item.mediaType) {
-            "anime" -> StreamSources.ANIME_SERVERS
-            "tv" -> StreamSources.TV_SERVERS
-            else -> StreamSources.MOVIE_SERVERS
-        }
+
+        val servers = serversForCurrentType()
+        val cols = if (item.mediaType == "anime") 2 else 3
+        val gap = UiHelpers.dp(this, 6)
         var initialFocus: View? = null
-        servers.forEach { srv ->
-            val active = srv.id == activeServerId
-            val row = Button(this).apply {
-                text = if (active) "✓  ${srv.label}" else srv.label
-                isAllCaps = false
-                isFocusable = true
-                gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                setTextColor(if (active) Color.parseColor("#34D399") else Color.parseColor(UiHelpers.COLOR_TEXT))
-                setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
-                textSize = 13.5f
-                background = UiHelpers.focusableBg(
-                    if (active) UiHelpers.COLOR_SURFACE_ALT else UiHelpers.COLOR_BG,
-                    8,
-                    this@PlayerActivity,
-                    if (active) "#10B981" else UiHelpers.COLOR_BORDER,
-                    1,
-                    "#FFFFFF",
-                    2
-                )
-                setPadding(UiHelpers.dp(this@PlayerActivity, 14), 0, UiHelpers.dp(this@PlayerActivity, 14), 0)
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, UiHelpers.dp(this@PlayerActivity, 44)).apply {
-                    setMargins(0, 0, 0, UiHelpers.dp(this@PlayerActivity, 6))
+
+        servers.chunked(cols).forEachIndexed { rowIdx, rowItems ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    if (rowIdx > 0) topMargin = gap
                 }
-                setOnClickListener {
+            }
+            rowItems.forEachIndexed { colIdx, srv ->
+                val globalIdx = rowIdx * cols + colIdx
+                val active = srv.id == activeServerId
+                val cooling = userStore.isServerCoolingDown(srv.id, edgeHealthMap)
+                val missingReq = if (item.mediaType == "anime") {
+                    srv.id == "zokoanime-anime" && item.malId.isNullOrBlank() && animeMapping?.malId.isNullOrBlank()
+                } else {
+                    srv.requiresTmdb && item.tmdbId.isNullOrBlank()
+                }
+                val tile = makeServerGridTile(srv, globalIdx, active, cooling, missingReq) {
+                    userPickedServer = true
+                    autoFallbackHops = 0
                     activeServerId = srv.id
                     renderServerChips()
                     loadCurrentStream()
                     showTvToast("Server: ${srv.label}")
                     dialog.dismiss()
                 }
+                tile.layoutParams = LinearLayout.LayoutParams(0, UiHelpers.dp(this, 56), 1f).apply {
+                    if (colIdx > 0) leftMargin = gap
+                }
+                if (active) initialFocus = tile
+                row.addView(tile)
             }
-            if (active) initialFocus = row
-            listCol.addView(row)
+            panel.addView(row)
         }
+
         if (item.mediaType == "anime") {
-            listCol.addView(Button(this).apply {
-                text = if (animeDub) "Audio: DUB  (switch to SUB)" else "Audio: SUB  (switch to DUB)"
-                isAllCaps = false
-                isFocusable = true
-                setTextColor(Color.WHITE)
-                setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
-                textSize = 13f
-                background = UiHelpers.focusableBg(UiHelpers.COLOR_ACCENT, 8, this@PlayerActivity, UiHelpers.COLOR_ACCENT, 1, "#FFFFFF", 2)
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, UiHelpers.dp(this@PlayerActivity, 44)).apply {
-                    setMargins(0, UiHelpers.dp(this@PlayerActivity, 6), 0, 0)
+            val subDubRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = UiHelpers.dp(this@PlayerActivity, 10)
                 }
-                setOnClickListener {
-                    animeDub = !animeDub
-                    renderServerChips()
-                    loadCurrentStream()
-                    showTvToast(if (animeDub) "Audio: DUB" else "Audio: SUB")
-                    dialog.dismiss()
-                }
-            })
+            }
+            listOf(false to "SUB Audio", true to "DUB Audio").forEachIndexed { idx, (isDub, lbl) ->
+                val selected = animeDub == isDub
+                subDubRow.addView(Button(this).apply {
+                    text = lbl
+                    isAllCaps = false
+                    isFocusable = true
+                    setTextColor(if (selected) Color.WHITE else Color.parseColor(UiHelpers.COLOR_TEXT_SECONDARY))
+                    setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+                    textSize = 12.5f
+                    background = UiHelpers.focusableBg(
+                        if (selected) UiHelpers.COLOR_ACCENT else UiHelpers.COLOR_BG,
+                        8,
+                        this@PlayerActivity,
+                        if (selected) UiHelpers.COLOR_ACCENT else UiHelpers.COLOR_BORDER,
+                        1,
+                        "#FFFFFF",
+                        2
+                    )
+                    layoutParams = LinearLayout.LayoutParams(0, UiHelpers.dp(this@PlayerActivity, 42), 1f).apply {
+                        if (idx > 0) leftMargin = gap
+                    }
+                    setOnClickListener {
+                        animeDub = isDub
+                        persistCurrentProgress()
+                        renderServerChips()
+                        loadCurrentStream()
+                        showTvToast(if (animeDub) "Audio: DUB" else "Audio: SUB")
+                        dialog.dismiss()
+                    }
+                })
+            }
+            panel.addView(subDubRow)
         }
-        panel.addView(ScrollView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, UiHelpers.dp(this@PlayerActivity, 320))
-            addView(listCol)
-        })
+
         dialog.setContentView(panel)
         dialog.show()
         initialFocus?.post { initialFocus?.requestFocus() }
@@ -1191,16 +1459,27 @@ class PlayerActivity : AppCompatActivity() {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, 12, this@PlayerActivity, UiHelpers.COLOR_BORDER_STRONG)
-            setPadding(UiHelpers.dp(this@PlayerActivity, 18), UiHelpers.dp(this@PlayerActivity, 16), UiHelpers.dp(this@PlayerActivity, 18), UiHelpers.dp(this@PlayerActivity, 16))
-            layoutParams = ViewGroup.LayoutParams(UiHelpers.dp(this@PlayerActivity, 360), ViewGroup.LayoutParams.WRAP_CONTENT)
+            setPadding(UiHelpers.dp(this@PlayerActivity, 16), UiHelpers.dp(this@PlayerActivity, 16), UiHelpers.dp(this@PlayerActivity, 16), UiHelpers.dp(this@PlayerActivity, 16))
+            layoutParams = ViewGroup.LayoutParams(UiHelpers.dp(this@PlayerActivity, 420), ViewGroup.LayoutParams.WRAP_CONTENT)
         }
-        panel.addView(TextView(this).apply {
-            text = UiHelpers.formatHeading(if (item.mediaType == "tv") "Season $activeSeason · Episodes" else "Episodes")
+
+        val headerTitle = TextView(this).apply {
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             UiHelpers.markDotHeading(this, bold = true)
             setPadding(0, 0, 0, UiHelpers.dp(this@PlayerActivity, 10))
-        })
+        }
+        panel.addView(headerTitle)
+
+        var dialogSeason = activeSeason
+        var dialogRangeIdx = episodeRangeIdx
+        val seasons = if (item.mediaType == "tv" && item.episodes.isNotEmpty()) {
+            item.episodes.map { it.season }.distinct().sorted()
+        } else {
+            listOf(1)
+        }
+        val chunkSize = 24
+        val gap = UiHelpers.dp(this, 6)
 
         val stepRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1212,8 +1491,8 @@ class PlayerActivity : AppCompatActivity() {
             isFocusable = true
             setTextColor(Color.WHITE)
             background = UiHelpers.focusableBg(UiHelpers.COLOR_BG, 8, this@PlayerActivity, UiHelpers.COLOR_BORDER_STRONG, 1, "#34D399", 2)
-            layoutParams = LinearLayout.LayoutParams(0, UiHelpers.dp(this@PlayerActivity, 42), 1f).apply {
-                setMargins(0, 0, UiHelpers.dp(this@PlayerActivity, 6), 0)
+            layoutParams = LinearLayout.LayoutParams(0, UiHelpers.dp(this@PlayerActivity, 40), 1f).apply {
+                setMargins(0, 0, gap, 0)
             }
             setOnClickListener {
                 if (activeEpisode > 1) {
@@ -1231,7 +1510,7 @@ class PlayerActivity : AppCompatActivity() {
             isFocusable = true
             setTextColor(Color.WHITE)
             background = UiHelpers.focusableBg(UiHelpers.COLOR_ACCENT, 8, this@PlayerActivity, UiHelpers.COLOR_ACCENT, 1, "#FFFFFF", 2)
-            layoutParams = LinearLayout.LayoutParams(0, UiHelpers.dp(this@PlayerActivity, 42), 1f)
+            layoutParams = LinearLayout.LayoutParams(0, UiHelpers.dp(this@PlayerActivity, 40), 1f)
             setOnClickListener {
                 activeEpisode += 1
                 renderEpisodeControls()
@@ -1242,54 +1521,168 @@ class PlayerActivity : AppCompatActivity() {
         })
         panel.addView(stepRow)
 
-        val listCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val eps = if (item.mediaType == "anime") {
-            val total = (item.totalEpisodes ?: item.episodes.size).coerceAtLeast(12).coerceAtMost(200)
-            (1..total).map { EpisodeInfo(1, it, "Episode $it") }
-        } else {
-            item.episodes.filter { it.season == activeSeason }.ifEmpty {
-                (1..20).map { EpisodeInfo(activeSeason, it, "Episode $it") }
-            }
-        }
+        val seasonBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val rangeRowContainer = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val rangeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        rangeRowContainer.addView(rangeRow)
+        val gridCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
         var activeBtn: View? = null
-        eps.forEach { ep ->
-            val isAct = ep.episode == activeEpisode
-            val b = Button(this).apply {
-                text = if (isAct) "✓  E${ep.episode} · ${ep.title}" else "E${ep.episode} · ${ep.title}"
-                isAllCaps = false
-                isFocusable = true
-                gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                setTextColor(if (isAct) Color.parseColor("#34D399") else Color.parseColor(UiHelpers.COLOR_TEXT))
-                textSize = 13f
-                background = UiHelpers.focusableBg(
-                    if (isAct) UiHelpers.COLOR_SURFACE_ALT else UiHelpers.COLOR_BG,
-                    8,
-                    this@PlayerActivity,
-                    if (isAct) "#10B981" else UiHelpers.COLOR_BORDER,
-                    1,
-                    "#FFFFFF",
-                    2
-                )
-                setPadding(UiHelpers.dp(this@PlayerActivity, 12), 0, UiHelpers.dp(this@PlayerActivity, 12), 0)
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, UiHelpers.dp(this@PlayerActivity, 42)).apply {
-                    setMargins(0, 0, 0, UiHelpers.dp(this@PlayerActivity, 5))
-                }
-                setOnClickListener {
-                    activeEpisode = ep.episode
-                    renderEpisodeControls()
-                    loadCurrentStream()
-                    showTvToast("Episode ${ep.episode}")
-                    dialog.dismiss()
+        lateinit var rebuildDialogContent: () -> Unit
+
+        rebuildDialogContent = {
+            headerTitle.text = UiHelpers.formatHeading(
+                if (item.mediaType == "tv") "Season $dialogSeason · Episodes" else "Episodes"
+            )
+            seasonBox.removeAllViews()
+            if (item.mediaType == "tv" && seasons.size > 1) {
+                seasons.chunked(4).forEachIndexed { rIdx, sChunk ->
+                    val sRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                            bottomMargin = gap
+                            if (rIdx > 0) topMargin = 0
+                        }
+                    }
+                    sChunk.forEachIndexed { cIdx, sNum ->
+                        val isSel = sNum == dialogSeason
+                        sRow.addView(Button(this).apply {
+                            text = "S$sNum"
+                            isAllCaps = false
+                            isFocusable = true
+                            minWidth = 0
+                            minimumWidth = 0
+                            setTextColor(if (isSel) Color.BLACK else Color.parseColor(UiHelpers.COLOR_TEXT_SECONDARY))
+                            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+                            textSize = 12f
+                            background = UiHelpers.focusableBg(
+                                if (isSel) "#FFFFFF" else UiHelpers.COLOR_BG,
+                                7,
+                                this@PlayerActivity,
+                                if (isSel) "#FFFFFF" else UiHelpers.COLOR_BORDER,
+                                1,
+                                "#34D399",
+                                2
+                            )
+                            layoutParams = LinearLayout.LayoutParams(0, UiHelpers.dp(this@PlayerActivity, 36), 1f).apply {
+                                if (cIdx > 0) leftMargin = gap
+                            }
+                            setOnClickListener {
+                                dialogSeason = sNum
+                                dialogRangeIdx = 0
+                                rebuildDialogContent()
+                            }
+                        })
+                    }
+                    seasonBox.addView(sRow)
                 }
             }
-            if (isAct) activeBtn = b
-            listCol.addView(b)
+
+            val allEps = if (item.mediaType == "anime") {
+                val total = (item.totalEpisodes ?: item.episodes.size).coerceAtLeast(12).coerceAtMost(300)
+                (1..total).map { EpisodeInfo(1, it, "Episode $it") }
+            } else {
+                item.episodes.filter { it.season == dialogSeason }.ifEmpty {
+                    (1..20).map { EpisodeInfo(dialogSeason, it, "Episode $it") }
+                }
+            }
+
+            val chunks = if (allEps.size > chunkSize) allEps.chunked(chunkSize) else listOf(allEps)
+            val safeRangeIdx = dialogRangeIdx.coerceIn(0, (chunks.size - 1).coerceAtLeast(0))
+            dialogRangeIdx = safeRangeIdx
+            rangeRow.removeAllViews()
+            if (chunks.size > 1) {
+                rangeRowContainer.visibility = View.VISIBLE
+                chunks.forEachIndexed { idx, slice ->
+                    val lbl = "${slice.first().episode}–${slice.last().episode}"
+                    rangeRow.addView(UiHelpers.makeChipButton(this, lbl, idx == safeRangeIdx) {
+                        dialogRangeIdx = idx
+                        rebuildDialogContent()
+                    })
+                }
+                rangeRowContainer.setPadding(0, 0, 0, gap)
+            } else {
+                rangeRowContainer.visibility = View.GONE
+            }
+
+            val visibleEps = chunks.getOrElse(safeRangeIdx) { allEps }
+            val epCols = 4
+            gridCol.removeAllViews()
+            activeBtn = null
+            visibleEps.chunked(epCols).forEachIndexed { rIdx, rowEps ->
+                val eRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                        if (rIdx > 0) topMargin = gap
+                    }
+                }
+                for (cIdx in 0 until epCols) {
+                    val ep = rowEps.getOrNull(cIdx)
+                    if (ep != null) {
+                        val isAct = (item.mediaType == "anime" || dialogSeason == activeSeason) && ep.episode == activeEpisode
+                        val b = Button(this).apply {
+                            text = "E${ep.episode}"
+                            isAllCaps = false
+                            isFocusable = true
+                            minWidth = 0
+                            minimumWidth = 0
+                            setTextColor(if (isAct) Color.WHITE else Color.parseColor(UiHelpers.COLOR_TEXT))
+                            setTypeface(UiHelpers.monoTypeface(), Typeface.BOLD)
+                            textSize = 12f
+                            background = UiHelpers.focusableBg(
+                                if (isAct) UiHelpers.COLOR_ACCENT else UiHelpers.COLOR_BG,
+                                8,
+                                this@PlayerActivity,
+                                if (isAct) UiHelpers.COLOR_ACCENT else UiHelpers.COLOR_BORDER,
+                                1,
+                                "#FFFFFF",
+                                2
+                            )
+                            layoutParams = LinearLayout.LayoutParams(0, UiHelpers.dp(this@PlayerActivity, 42), 1f).apply {
+                                if (cIdx > 0) leftMargin = gap
+                            }
+                            setOnClickListener {
+                                val epChanged = activeSeason != dialogSeason || activeEpisode != ep.episode
+                                activeSeason = dialogSeason
+                                activeEpisode = ep.episode
+                                episodeRangeIdx = dialogRangeIdx
+                                if (epChanged) resumePositionSec = 0L
+                                persistCurrentProgress(positionSec = if (epChanged) 0L else null)
+                                renderEpisodeControls()
+                                loadCurrentStream()
+                                showTvToast(if (item.mediaType == "tv") "S$activeSeason E${ep.episode}" else "Episode ${ep.episode}")
+                                dialog.dismiss()
+                            }
+                        }
+                        if (isAct) activeBtn = b
+                        eRow.addView(b)
+                    } else {
+                        eRow.addView(View(this).apply {
+                            layoutParams = LinearLayout.LayoutParams(0, UiHelpers.dp(this@PlayerActivity, 42), 1f).apply {
+                                if (cIdx > 0) leftMargin = gap
+                            }
+                        })
+                    }
+                }
+                gridCol.addView(eRow)
+            }
         }
+
+        val currentAll = if (item.mediaType == "anime") {
+            val total = (item.totalEpisodes ?: item.episodes.size).coerceAtLeast(12).coerceAtMost(300)
+            (1..total).map { it }
+        } else {
+            item.episodes.filter { it.season == dialogSeason }.map { it.episode }
+        }
+        val activePos = currentAll.indexOf(activeEpisode)
+        if (activePos >= 0) dialogRangeIdx = activePos / chunkSize
+
+        rebuildDialogContent()
+        panel.addView(seasonBox)
+        panel.addView(rangeRowContainer)
         panel.addView(ScrollView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, UiHelpers.dp(this@PlayerActivity, 270))
-            addView(listCol)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, UiHelpers.dp(this@PlayerActivity, 260))
+            addView(gridCol)
         })
         dialog.setContentView(panel)
         dialog.show()
@@ -1350,6 +1743,7 @@ class PlayerActivity : AppCompatActivity() {
         isInlineFullscreen = next
         if (next) {
             topBar.visibility = View.GONE
+            actionBarScroll?.visibility = View.GONE
             topDivider.visibility = View.GONE
             belowScroll.visibility = View.GONE
             playerBox.layoutParams = (playerBox.layoutParams as LinearLayout.LayoutParams).apply {
@@ -1360,6 +1754,7 @@ class PlayerActivity : AppCompatActivity() {
             webView.requestFocus()
         } else {
             topBar.visibility = View.VISIBLE
+            actionBarScroll?.visibility = View.VISIBLE
             topDivider.visibility = View.VISIBLE
             belowScroll.visibility = View.VISIBLE
             playerBox.layoutParams = (playerBox.layoutParams as LinearLayout.LayoutParams).apply {
@@ -1454,32 +1849,277 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
-    private fun renderServerChips() {
-        serverStrip.removeAllViews()
-        val servers = when (item.mediaType) {
-            "anime" -> StreamSources.ANIME_SERVERS
-            "tv" -> StreamSources.TV_SERVERS
-            else -> StreamSources.MOVIE_SERVERS
+    private fun serversForCurrentType(): List<StreamServer> = when (item.mediaType) {
+        "anime" -> StreamSources.ANIME_SERVERS
+        "tv" -> StreamSources.TV_SERVERS
+        else -> StreamSources.MOVIE_SERVERS
+    }
+
+    private fun cancelFallbackTimers() {
+        fallbackHandler.removeCallbacks(slowBannerRunnable)
+        fallbackHandler.removeCallbacks(autoHopRunnable)
+    }
+
+    private fun hideSlowServerBanner() {
+        fallbackBannerView?.visibility = View.GONE
+    }
+
+    private fun showSlowServerBanner() {
+        if (serversForCurrentType().size <= 1 || pageFinishedForSeq == streamLoadSeq) return
+        fallbackBannerView?.visibility = View.VISIBLE
+    }
+
+    private fun handleSlowStreamTimeout() {
+        if (pageFinishedForSeq == streamLoadSeq) return
+        if (!userStore.isAutoFallbackEnabled() || autoFallbackHops >= 3) {
+            showSlowServerBanner()
+            return
         }
-        servers.forEach { srv ->
-            serverStrip.addView(UiHelpers.makeChipButton(this, srv.label, srv.id == activeServerId) {
-                activeServerId = srv.id
-                renderServerChips()
-                loadCurrentStream()
-            })
+        switchToNextHealthyServer(markCurrentFailed = true, isAuto = true)
+    }
+
+    private fun switchToNextHealthyServer(markCurrentFailed: Boolean, isAuto: Boolean) {
+        val servers = serversForCurrentType()
+        if (servers.size <= 1) return
+        val failedServer = servers.firstOrNull { it.id == activeServerId }
+        if (markCurrentFailed) {
+            userStore.recordServerFailure(activeServerId)
         }
-        if (item.mediaType == "anime") {
-            serverStrip.addView(UiHelpers.makeChipButton(this, if (animeDub) "Audio: DUB" else "Audio: SUB", animeDub) {
-                animeDub = !animeDub
-                renderServerChips()
-                loadCurrentStream()
-            })
+        val next = userStore.pickBestHealthyServer(
+            servers = servers,
+            afterServerId = activeServerId,
+            edgeHealth = edgeHealthMap
+        ) ?: return
+        if (next.id == activeServerId) return
+        if (isAuto) autoFallbackHops++ else autoFallbackHops = 0
+        userPickedServer = !isAuto
+        activeServerId = next.id
+        renderServerChips()
+        val msg = if (isAuto && failedServer != null) {
+            "${failedServer.label} slow — switching to ${next.label}"
+        } else {
+            "Switched to ${next.label}"
+        }
+        showTvToast(msg)
+        loadCurrentStream()
+    }
+
+    private fun refreshEdgeHealthSilently() {
+        val baseUrl = userStore.getCastServerUrl()
+        repo.runAsync({
+            repo.fetchEdgeServerHealth(baseUrl)
+        }) { health ->
+            if (health.isEmpty()) return@runAsync
+            edgeHealthMap = health
+            renderServerChips()
+            if (!userPickedServer && userStore.isAutoFallbackEnabled() &&
+                userStore.isServerCoolingDown(activeServerId, edgeHealthMap) &&
+                pageFinishedForSeq != streamLoadSeq && autoFallbackHops < 3
+            ) {
+                switchToNextHealthyServer(markCurrentFailed = false, isAuto = true)
+            }
         }
     }
 
-    private fun renderEpisodeControls() {
+    private fun renderServerChips() {
+        serverStrip.removeAllViews()
+        val servers = serversForCurrentType()
+        val activeIdx = servers.indexOfFirst { it.id == activeServerId }.coerceAtLeast(0)
+        val activeSrv = servers[activeIdx]
+        val (num, shortName) = parseServerDisplay(activeSrv.label, activeIdx)
+        val cooling = userStore.isServerCoolingDown(activeSrv.id, edgeHealthMap)
+        val gap = UiHelpers.dp(this, 6)
+
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        }
+
+        // Compact clickable server trigger — opens the symmetrical 3x3 / 2-col picker dialog
+        val triggerBtn = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isFocusable = true
+            isClickable = true
+            background = UiHelpers.focusableBg(
+                UiHelpers.COLOR_BG,
+                8,
+                this@PlayerActivity,
+                UiHelpers.COLOR_BORDER_STRONG,
+                1,
+                "#FFFFFF",
+                2
+            )
+            setPadding(UiHelpers.dp(this@PlayerActivity, 12), 0, UiHelpers.dp(this@PlayerActivity, 10), 0)
+            layoutParams = LinearLayout.LayoutParams(0, UiHelpers.dp(this@PlayerActivity, 40), 1f)
+            setOnClickListener { showServerPickerDialog() }
+        }
+        triggerBtn.addView(View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor(if (cooling) "#F59E0B" else "#34D399"))
+            }
+            layoutParams = LinearLayout.LayoutParams(UiHelpers.dp(this@PlayerActivity, 7), UiHelpers.dp(this@PlayerActivity, 7)).apply {
+                rightMargin = UiHelpers.dp(this@PlayerActivity, 8)
+            }
+        })
+        triggerBtn.addView(TextView(this).apply {
+            text = "$num · $shortName"
+            setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        triggerBtn.addView(TextView(this).apply {
+            text = "Change ▾"
+            setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT_MUTED))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+            setPadding(UiHelpers.dp(this@PlayerActivity, 6), 0, 0, 0)
+        })
+        row.addView(triggerBtn)
+
+        if (servers.size > 1) {
+            row.addView(Button(this).apply {
+                text = "Next"
+                isAllCaps = false
+                isFocusable = true
+                minWidth = 0
+                minimumWidth = 0
+                setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT_SECONDARY))
+                setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+                textSize = 11.5f
+                background = UiHelpers.focusableBg(
+                    UiHelpers.COLOR_BG,
+                    8,
+                    this@PlayerActivity,
+                    UiHelpers.COLOR_BORDER,
+                    1,
+                    "#FFFFFF",
+                    2
+                )
+                setPadding(UiHelpers.dp(this@PlayerActivity, 12), 0, UiHelpers.dp(this@PlayerActivity, 12), 0)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiHelpers.dp(this@PlayerActivity, 40)).apply {
+                    leftMargin = gap
+                }
+                setOnClickListener {
+                    switchToNextHealthyServer(markCurrentFailed = false, isAuto = false)
+                }
+            })
+        }
+
+        if (item.mediaType == "anime") {
+            row.addView(Button(this).apply {
+                text = if (animeDub) "DUB" else "SUB"
+                isAllCaps = false
+                isFocusable = true
+                minWidth = 0
+                minimumWidth = 0
+                setTextColor(Color.WHITE)
+                setTypeface(UiHelpers.monoTypeface(), Typeface.BOLD)
+                textSize = 11f
+                background = UiHelpers.focusableBg(
+                    UiHelpers.COLOR_ACCENT,
+                    8,
+                    this@PlayerActivity,
+                    UiHelpers.COLOR_ACCENT,
+                    1,
+                    "#FFFFFF",
+                    2
+                )
+                setPadding(UiHelpers.dp(this@PlayerActivity, 12), 0, UiHelpers.dp(this@PlayerActivity, 12), 0)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiHelpers.dp(this@PlayerActivity, 40)).apply {
+                    leftMargin = gap
+                }
+                setOnClickListener {
+                    animeDub = !animeDub
+                    persistCurrentProgress()
+                    renderServerChips()
+                    loadCurrentStream()
+                }
+            })
+        }
+
+        serverStrip.addView(row)
+    }
+
+    private fun renderEpisodeControls(syncRangeToActive: Boolean = true) {
         episodeControlsContainer.removeAllViews()
         if (item.mediaType != "tv" && item.mediaType != "anime") return
+
+        val gap = UiHelpers.dp(this, 6)
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, 12, this@PlayerActivity, UiHelpers.COLOR_BORDER)
+            setPadding(UiHelpers.dp(this@PlayerActivity, 10), UiHelpers.dp(this@PlayerActivity, 10), UiHelpers.dp(this@PlayerActivity, 10), UiHelpers.dp(this@PlayerActivity, 10))
+        }
+
+        // Symmetrical 3-column Quick Episode Bar (Prev | Picker | Next)
+        val quickRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = UiHelpers.dp(this@PlayerActivity, 8)
+            }
+        }
+        quickRow.addView(Button(this).apply {
+            text = "‹ Prev"
+            isAllCaps = false
+            isFocusable = true
+            minWidth = 0
+            minimumWidth = 0
+            isEnabled = activeEpisode > 1
+            alpha = if (activeEpisode > 1) 1f else 0.45f
+            setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+            textSize = 12f
+            background = UiHelpers.focusableBg(UiHelpers.COLOR_BG, 8, this@PlayerActivity, UiHelpers.COLOR_BORDER, 1, "#34D399", 2)
+            layoutParams = LinearLayout.LayoutParams(0, UiHelpers.dp(this@PlayerActivity, 40), 1f).apply {
+                rightMargin = gap
+            }
+            setOnClickListener {
+                if (activeEpisode > 1) {
+                    activeEpisode -= 1
+                    renderEpisodeControls(syncRangeToActive = true)
+                    loadCurrentStream()
+                }
+            }
+        })
+        quickRow.addView(Button(this).apply {
+            text = if (item.mediaType == "tv") "S$activeSeason E$activeEpisode · All" else "Ep $activeEpisode · All"
+            isAllCaps = false
+            isFocusable = true
+            minWidth = 0
+            minimumWidth = 0
+            setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
+            setTypeface(UiHelpers.monoTypeface(), Typeface.BOLD)
+            textSize = 11.5f
+            background = UiHelpers.focusableBg(UiHelpers.COLOR_SURFACE_ALT, 8, this@PlayerActivity, UiHelpers.COLOR_BORDER_STRONG, 1, "#FFFFFF", 2)
+            layoutParams = LinearLayout.LayoutParams(0, UiHelpers.dp(this@PlayerActivity, 40), 1.4f).apply {
+                rightMargin = gap
+            }
+            setOnClickListener { showEpisodePickerDialog() }
+        })
+        quickRow.addView(Button(this).apply {
+            text = "Next ›"
+            isAllCaps = false
+            isFocusable = true
+            minWidth = 0
+            minimumWidth = 0
+            setTextColor(Color.WHITE)
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+            textSize = 12f
+            background = UiHelpers.focusableBg(UiHelpers.COLOR_ACCENT, 8, this@PlayerActivity, UiHelpers.COLOR_ACCENT, 1, "#FFFFFF", 2)
+            layoutParams = LinearLayout.LayoutParams(0, UiHelpers.dp(this@PlayerActivity, 40), 1f)
+            setOnClickListener {
+                activeEpisode += 1
+                renderEpisodeControls(syncRangeToActive = true)
+                loadCurrentStream()
+            }
+        })
+        card.addView(quickRow)
 
         val seasons = if (item.mediaType == "tv" && item.episodes.isNotEmpty()) {
             item.episodes.map { it.season }.distinct().sorted()
@@ -1488,25 +2128,63 @@ class PlayerActivity : AppCompatActivity() {
         }
 
         if (item.mediaType == "tv" && seasons.size > 1) {
-            val seasonRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            seasons.forEach { s ->
-                seasonRow.addView(UiHelpers.makeChipButton(this, "Season $s", s == activeSeason) {
-                    activeSeason = s
-                    activeEpisode = 1
-                    renderEpisodeControls()
-                    loadCurrentStream()
-                })
+            seasons.chunked(3).forEach { sChunk ->
+                val seasonRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                        bottomMargin = gap
+                    }
+                }
+                for (cIdx in 0 until 3) {
+                    val s = sChunk.getOrNull(cIdx)
+                    if (s != null) {
+                        val sel = s == activeSeason
+                        seasonRow.addView(Button(this).apply {
+                            text = "Season $s"
+                            isAllCaps = false
+                            isFocusable = true
+                            minWidth = 0
+                            minimumWidth = 0
+                            setTextColor(if (sel) Color.BLACK else Color.parseColor(UiHelpers.COLOR_TEXT_SECONDARY))
+                            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+                            textSize = 11.5f
+                            background = UiHelpers.focusableBg(
+                                if (sel) "#FFFFFF" else UiHelpers.COLOR_BG,
+                                7,
+                                this@PlayerActivity,
+                                if (sel) "#FFFFFF" else UiHelpers.COLOR_BORDER,
+                                1,
+                                "#34D399",
+                                2
+                            )
+                            layoutParams = LinearLayout.LayoutParams(0, UiHelpers.dp(this@PlayerActivity, 36), 1f).apply {
+                                if (cIdx > 0) leftMargin = gap
+                            }
+                            setOnClickListener {
+                                val epChanged = activeSeason != s || activeEpisode != 1
+                                activeSeason = s
+                                activeEpisode = 1
+                                episodeRangeIdx = 0
+                                if (epChanged) resumePositionSec = 0L
+                                persistCurrentProgress(positionSec = if (epChanged) 0L else null)
+                                renderEpisodeControls(syncRangeToActive = true)
+                                loadCurrentStream()
+                            }
+                        })
+                    } else {
+                        seasonRow.addView(View(this).apply {
+                            layoutParams = LinearLayout.LayoutParams(0, UiHelpers.dp(this@PlayerActivity, 36), 1f).apply {
+                                if (cIdx > 0) leftMargin = gap
+                            }
+                        })
+                    }
+                }
+                card.addView(seasonRow)
             }
-            episodeControlsContainer.addView(HorizontalScrollView(this).apply {
-                isHorizontalScrollBarEnabled = false
-                setPadding(0, 0, 0, UiHelpers.dp(this@PlayerActivity, 8))
-                addView(seasonRow)
-            })
         }
 
-        val epRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val epsForSeason = if (item.mediaType == "anime") {
-            val total = (item.totalEpisodes ?: item.episodes.size).coerceAtLeast(12).coerceAtMost(200)
+        val allEps = if (item.mediaType == "anime") {
+            val total = (item.totalEpisodes ?: item.episodes.size).coerceAtLeast(12).coerceAtMost(300)
             (1..total).map { EpisodeInfo(1, it, "Ep $it") }
         } else {
             item.episodes.filter { it.season == activeSeason }.ifEmpty {
@@ -1514,18 +2192,86 @@ class PlayerActivity : AppCompatActivity() {
             }
         }
 
-        epsForSeason.forEach { ep ->
-            val label = if (item.mediaType == "tv") "E${ep.episode}" else "Ep ${ep.episode}"
-            epRow.addView(UiHelpers.makeChipButton(this, label, ep.episode == activeEpisode) {
-                activeEpisode = ep.episode
-                renderEpisodeControls()
-                loadCurrentStream()
+        val chunkSize = 24
+        val chunks = if (allEps.size > chunkSize) allEps.chunked(chunkSize) else listOf(allEps)
+        val activePos = allEps.indexOfFirst { it.episode == activeEpisode }
+        if (syncRangeToActive && activePos >= 0 && chunks.size > 1) {
+            episodeRangeIdx = (activePos / chunkSize).coerceIn(0, chunks.size - 1)
+        } else {
+            episodeRangeIdx = episodeRangeIdx.coerceIn(0, (chunks.size - 1).coerceAtLeast(0))
+        }
+
+        if (chunks.size > 1) {
+            val rangeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            chunks.forEachIndexed { idx, slice ->
+                val lbl = "${slice.first().episode}–${slice.last().episode}"
+                rangeRow.addView(UiHelpers.makeChipButton(this, lbl, idx == episodeRangeIdx) {
+                    episodeRangeIdx = idx
+                    renderEpisodeControls(syncRangeToActive = false)
+                })
+            }
+            card.addView(HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                setPadding(0, 0, 0, gap)
+                addView(rangeRow)
             })
         }
-        episodeControlsContainer.addView(HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(epRow)
-        })
+
+        val visibleEps = chunks.getOrElse(episodeRangeIdx) { allEps }
+        val epCols = 4
+        visibleEps.chunked(epCols).forEachIndexed { rIdx, rowEps ->
+            val eRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    if (rIdx > 0) topMargin = gap
+                }
+            }
+            for (cIdx in 0 until epCols) {
+                val ep = rowEps.getOrNull(cIdx)
+                if (ep != null) {
+                    val isAct = ep.episode == activeEpisode
+                    eRow.addView(Button(this).apply {
+                        text = if (item.mediaType == "tv") "E${ep.episode}" else "Ep ${ep.episode}"
+                        isAllCaps = false
+                        isFocusable = true
+                        minWidth = 0
+                        minimumWidth = 0
+                        setTextColor(if (isAct) Color.WHITE else Color.parseColor(UiHelpers.COLOR_TEXT_SECONDARY))
+                        setTypeface(UiHelpers.monoTypeface(), Typeface.BOLD)
+                        textSize = 11.5f
+                        background = UiHelpers.focusableBg(
+                            if (isAct) UiHelpers.COLOR_ACCENT else UiHelpers.COLOR_BG,
+                            8,
+                            this@PlayerActivity,
+                            if (isAct) UiHelpers.COLOR_ACCENT else UiHelpers.COLOR_BORDER,
+                            1,
+                            "#FFFFFF",
+                            2
+                        )
+                        layoutParams = LinearLayout.LayoutParams(0, UiHelpers.dp(this@PlayerActivity, 40), 1f).apply {
+                            if (cIdx > 0) leftMargin = gap
+                        }
+                        setOnClickListener {
+                            val epChanged = activeEpisode != ep.episode
+                            activeEpisode = ep.episode
+                            if (epChanged) resumePositionSec = 0L
+                            persistCurrentProgress(positionSec = if (epChanged) 0L else null)
+                            renderEpisodeControls()
+                            loadCurrentStream()
+                        }
+                    })
+                } else {
+                    eRow.addView(View(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, UiHelpers.dp(this@PlayerActivity, 40), 1f).apply {
+                            if (cIdx > 0) leftMargin = gap
+                        }
+                    })
+                }
+            }
+            card.addView(eRow)
+        }
+
+        episodeControlsContainer.addView(card)
     }
 
     private fun renderDetails() {
@@ -1546,6 +2292,9 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun loadCurrentStream() {
+        streamLoadSeq++
+        cancelFallbackTimers()
+        hideSlowServerBanner()
         detectedMediaStreams.clear()
         updateShieldCounter()
 
@@ -1557,6 +2306,10 @@ class PlayerActivity : AppCompatActivity() {
         currentEmbedUrl = url
 
         if (url != null) {
+            fallbackHandler.postDelayed(slowBannerRunnable, 6500L)
+            if (userStore.isAutoFallbackEnabled() && autoFallbackHops < 3 && serversForCurrentType().size > 1) {
+                fallbackHandler.postDelayed(autoHopRunnable, 11000L)
+            }
             playerPlaceholder.visibility = View.GONE
             webView.visibility = View.VISIBLE
             playerProgress.progress = 15
@@ -1572,6 +2325,7 @@ class PlayerActivity : AppCompatActivity() {
                 "autoplay; fullscreen; picture-in-picture; encrypted-media"
             }
             val safeSrc = TextUtils.htmlEncode(url)
+            val resumeJsSec = resumePositionSec.coerceAtLeast(0L)
             val iframeHtml = """<!doctype html>
 <html>
 <head>
@@ -1584,7 +2338,40 @@ iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#000;}
 </style>
 </head>
 <body>
-<iframe id="om-player-frame" tabindex="0" src="$safeSrc" allow="$allowAttr" allowfullscreen="true" referrerpolicy="$refPolicy"></iframe>
+<iframe id="om-player-frame" tabindex="0" src="$safeSrc" allow="$allowAttr" allowfullscreen="true" referrerpolicy="$refPolicy" onload="omOnFrameLoad()"></iframe>
+<script>
+var omResumeSec = $resumeJsSec;
+function omOnFrameLoad() {
+  try { console.info('__OM_IFRAME_LOADED__'); } catch(e) {}
+  try {
+    var f = document.getElementById('om-player-frame');
+    if (f && f.contentWindow && omResumeSec > 5) {
+      setTimeout(function() {
+        try {
+          f.contentWindow.postMessage({ type: 'vidrift:resume', currentTime: omResumeSec }, 'https://embed.vidrift.net');
+        } catch(err) {}
+      }, 600);
+    }
+  } catch(e) {}
+}
+window.addEventListener('message', function(e) {
+  try {
+    if (e.origin !== 'https://embed.vidrift.net' || !e.data || typeof e.data !== 'object') return;
+    var d = e.data;
+    if (d.type === 'vidrift:progress') {
+      var ct = typeof d.currentTime === 'number' ? Math.floor(d.currentTime) : 0;
+      var dur = typeof d.duration === 'number' ? Math.floor(d.duration) : 0;
+      if (ct > 5) console.info('__OM_PROGRESS__:' + ct + ':' + dur);
+    } else if (d.type === 'vidrift:ended') {
+      console.info('__OM_ENDED__');
+    } else if (d.type === 'vidrift:episode') {
+      var s = typeof d.season === 'number' ? Math.floor(d.season) : 0;
+      var ep = typeof d.episode === 'number' ? Math.floor(d.episode) : 0;
+      if (ep > 0) console.info('__OM_EPISODE__:' + s + ':' + ep);
+    }
+  } catch(err) {}
+});
+</script>
 </body>
 </html>"""
             webView.loadDataWithBaseURL(
@@ -2358,9 +3145,67 @@ iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#000;}
                 super.onPageFinished(view, url)
                 if (!isDownloadPortal) {
                     playerProgress.visibility = View.GONE
+                    // If loaded directly (not our openmovies.app iframe wrapper), mark load complete now.
+                    val isWrapper = url?.startsWith("https://openmovies.app") == true
+                    if (!isWrapper && currentEmbedUrl != null) {
+                        pageFinishedForSeq = streamLoadSeq
+                        cancelFallbackTimers()
+                        hideSlowServerBanner()
+                        userStore.recordServerSuccess(activeServerId)
+                        autoFallbackHops = 0
+                    }
                     applyPreferredLanguageJs(view)
                 }
                 view?.evaluateJavascript(AdBlocker.POPUP_GUARD_JS, null)
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                if (isDownloadPortal) return
+                val reqUri = request?.url ?: return
+                val embedHost = currentEmbedUrl?.let { runCatching { Uri.parse(it).host?.lowercase(Locale.US) }.getOrNull() }
+                val reqHost = reqUri.host?.lowercase(Locale.US) ?: ""
+                val isCriticalTarget = request.isForMainFrame || (!embedHost.isNullOrBlank() && reqHost == embedHost)
+                if (!isCriticalTarget) return
+                if (AdBlocker.shouldBlockRequest(reqUri)) return
+                val capturedSeq = streamLoadSeq
+                runOnUiThread {
+                    if (capturedSeq != streamLoadSeq || pageFinishedForSeq == capturedSeq) return@runOnUiThread
+                    if (userStore.isAutoFallbackEnabled() && autoFallbackHops < 3 && serversForCurrentType().size > 1) {
+                        switchToNextHealthyServer(markCurrentFailed = true, isAuto = true)
+                    } else {
+                        showSlowServerBanner()
+                    }
+                }
+            }
+
+            override fun onReceivedHttpError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                errorResponse: WebResourceResponse?
+            ) {
+                super.onReceivedHttpError(view, request, errorResponse)
+                if (isDownloadPortal || errorResponse == null) return
+                val status = errorResponse.statusCode
+                if (status < 500 && status != 404 && status != 410) return
+                val reqUri = request?.url ?: return
+                val embedHost = currentEmbedUrl?.let { runCatching { Uri.parse(it).host?.lowercase(Locale.US) }.getOrNull() }
+                val reqHost = reqUri.host?.lowercase(Locale.US) ?: ""
+                val isCriticalTarget = request.isForMainFrame || (!embedHost.isNullOrBlank() && reqHost == embedHost)
+                if (!isCriticalTarget) return
+                val capturedSeq = streamLoadSeq
+                runOnUiThread {
+                    if (capturedSeq != streamLoadSeq || pageFinishedForSeq == capturedSeq) return@runOnUiThread
+                    if (userStore.isAutoFallbackEnabled() && autoFallbackHops < 3 && serversForCurrentType().size > 1) {
+                        switchToNextHealthyServer(markCurrentFailed = true, isAuto = true)
+                    } else {
+                        showSlowServerBanner()
+                    }
+                }
             }
 
             override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
@@ -2398,6 +3243,63 @@ iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#000;}
         }
 
         targetWeb.webChromeClient = object : WebChromeClient() {
+            override fun onConsoleMessage(consoleMessage: android.webkit.ConsoleMessage?): Boolean {
+                val msg = consoleMessage?.message().orEmpty()
+                if (!isDownloadPortal && msg == "__OM_IFRAME_LOADED__") {
+                    runOnUiThread {
+                        pageFinishedForSeq = streamLoadSeq
+                        cancelFallbackTimers()
+                        hideSlowServerBanner()
+                        if (currentEmbedUrl != null) {
+                            userStore.recordServerSuccess(activeServerId)
+                            autoFallbackHops = 0
+                        }
+                    }
+                    return true
+                }
+                if (!isDownloadPortal && msg.startsWith("__OM_PROGRESS__:")) {
+                    val parts = msg.removePrefix("__OM_PROGRESS__:").split(":")
+                    val ct = parts.getOrNull(0)?.toLongOrNull() ?: 0L
+                    val dur = parts.getOrNull(1)?.toLongOrNull() ?: 0L
+                    if (ct > 5L) {
+                        val now = System.currentTimeMillis()
+                        if (now - lastProgressSavedAtMs >= 5000L) {
+                            lastProgressSavedAtMs = now
+                            resumePositionSec = ct
+                            runOnUiThread {
+                                persistCurrentProgress(positionSec = ct, durationSec = if (dur > 0L) dur else null, refreshBar = true)
+                            }
+                        } else {
+                            resumePositionSec = ct
+                        }
+                    }
+                    return true
+                }
+                if (!isDownloadPortal && msg == "__OM_ENDED__") {
+                    resumePositionSec = 0L
+                    runOnUiThread {
+                        persistCurrentProgress(positionSec = 0L, durationSec = 0L, refreshBar = true)
+                    }
+                    return true
+                }
+                if (!isDownloadPortal && msg.startsWith("__OM_EPISODE__:")) {
+                    val parts = msg.removePrefix("__OM_EPISODE__:").split(":")
+                    val s = parts.getOrNull(0)?.toIntOrNull() ?: 0
+                    val ep = parts.getOrNull(1)?.toIntOrNull() ?: 0
+                    if (ep > 0) {
+                        runOnUiThread {
+                            if (item.mediaType == "tv" && s > 0) activeSeason = s
+                            activeEpisode = ep
+                            resumePositionSec = 0L
+                            persistCurrentProgress(positionSec = 0L, refreshBar = true)
+                            renderEpisodeControls()
+                        }
+                    }
+                    return true
+                }
+                return super.onConsoleMessage(consoleMessage)
+            }
+
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 super.onProgressChanged(view, newProgress)
                 if (isDownloadPortal) return
@@ -2691,7 +3593,181 @@ iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#000;}
         })
     }
 
+    private fun persistCurrentProgress(
+        positionSec: Long? = null,
+        durationSec: Long? = null,
+        refreshBar: Boolean = true
+    ) {
+        if (!::userStore.isInitialized || !::item.isInitialized) return
+        val saved = userStore.saveWatchProgress(
+            item = item,
+            season = activeSeason,
+            episode = activeEpisode,
+            dub = animeDub,
+            serverId = activeServerId.ifBlank { null },
+            positionSec = positionSec,
+            durationSec = durationSec
+        )
+        lastProgressEntry = saved
+        if (refreshBar) {
+            renderResumeBar()
+        }
+    }
+
+    private fun renderResumeBar() {
+        val bar = resumeBarView ?: return
+        bar.removeAllViews()
+        val gap = UiHelpers.dp(this, 6)
+        val prog = lastProgressEntry
+        val showSaved = prog != null && !resumeBannerDismissed && prog.shouldShowResumeBanner()
+        val labelText = if (showSaved && prog != null) {
+            val badge = prog.formatBadge().ifEmpty {
+                when (item.mediaType) {
+                    "anime" -> "Ep ${prog.episode}"
+                    "tv" -> "S${prog.season} E${prog.episode}"
+                    else -> "started"
+                }
+            }
+            val rel = UserStore.formatRelativeTime(prog.updatedAt)
+            if (rel.isNotEmpty()) "Last seen $badge · $rel" else "Last seen $badge"
+        } else {
+            when (item.mediaType) {
+                "anime" -> "Ep $activeEpisode · Save time for any server"
+                "tv" -> "S$activeSeason E$activeEpisode · Save time for any server"
+                else -> "Save timestamp to resume later"
+            }
+        }
+
+        bar.addView(TextView(this).apply {
+            text = labelText
+            setTextColor(Color.parseColor(if (showSaved) UiHelpers.COLOR_TEXT else UiHelpers.COLOR_TEXT_MUTED))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTypeface(UiHelpers.monoTypeface(), if (showSaved) Typeface.BOLD else Typeface.NORMAL)
+            isSingleLine = true
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+
+        bar.addView(TextView(this).apply {
+            text = "Save time"
+            isFocusable = true
+            isClickable = true
+            setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+            background = UiHelpers.focusableBg(UiHelpers.COLOR_BG, 6, this@PlayerActivity, UiHelpers.COLOR_BORDER_STRONG, 1, "#FFFFFF", 2)
+            setPadding(UiHelpers.dp(this@PlayerActivity, 9), UiHelpers.dp(this@PlayerActivity, 5), UiHelpers.dp(this@PlayerActivity, 9), UiHelpers.dp(this@PlayerActivity, 5))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                leftMargin = gap
+            }
+            setOnClickListener { showSaveTimeDialog() }
+        })
+
+        if (showSaved) {
+            bar.addView(TextView(this).apply {
+                text = "Restart"
+                isFocusable = true
+                isClickable = true
+                setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT_MUTED))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+                background = UiHelpers.focusableBg(UiHelpers.COLOR_BG, 6, this@PlayerActivity, UiHelpers.COLOR_BORDER, 1, "#FFFFFF", 2)
+                setPadding(UiHelpers.dp(this@PlayerActivity, 9), UiHelpers.dp(this@PlayerActivity, 5), UiHelpers.dp(this@PlayerActivity, 9), UiHelpers.dp(this@PlayerActivity, 5))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    leftMargin = gap
+                }
+                setOnClickListener {
+                    resumePositionSec = 0L
+                    resumeBannerDismissed = true
+                    persistCurrentProgress(positionSec = 0L, durationSec = 0L, refreshBar = true)
+                    loadCurrentStream()
+                    showTvToast("Reset to 0:00")
+                }
+            })
+        }
+    }
+
+    private fun showSaveTimeDialog() {
+        val dialog = Dialog(this)
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        val gap = UiHelpers.dp(this, 8)
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_SURFACE, 12, this@PlayerActivity, UiHelpers.COLOR_BORDER_STRONG)
+            setPadding(UiHelpers.dp(this@PlayerActivity, 16), UiHelpers.dp(this@PlayerActivity, 16), UiHelpers.dp(this@PlayerActivity, 16), UiHelpers.dp(this@PlayerActivity, 16))
+            minimumWidth = UiHelpers.dp(this@PlayerActivity, 300)
+        }
+        panel.addView(TextView(this).apply {
+            text = "Save Watch Timestamp"
+            setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+            setPadding(0, 0, 0, UiHelpers.dp(this@PlayerActivity, 4))
+        })
+        panel.addView(TextView(this).apply {
+            text = "Enter MM:SS or H:MM:SS to remember where you left off on any server."
+            setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT_MUTED))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setPadding(0, 0, 0, UiHelpers.dp(this@PlayerActivity, 12))
+        })
+        val input = android.widget.EditText(this).apply {
+            hint = "e.g. 14:32 or 1:05:20"
+            setText(if (resumePositionSec > 5L) UserStore.formatTimestamp(resumePositionSec) else "")
+            setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
+            setHintTextColor(Color.parseColor(UiHelpers.COLOR_TEXT_DIM))
+            setSingleLine(true)
+            setTypeface(UiHelpers.monoTypeface(), Typeface.BOLD)
+            setPadding(UiHelpers.dp(this@PlayerActivity, 12), UiHelpers.dp(this@PlayerActivity, 10), UiHelpers.dp(this@PlayerActivity, 12), UiHelpers.dp(this@PlayerActivity, 10))
+            background = UiHelpers.roundedBg(UiHelpers.COLOR_BG, 8, this@PlayerActivity, UiHelpers.COLOR_BORDER_STRONG)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = UiHelpers.dp(this@PlayerActivity, 12)
+            }
+        }
+        panel.addView(input)
+
+        val btnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+        }
+        btnRow.addView(Button(this).apply {
+            text = "Cancel"
+            isAllCaps = false
+            isFocusable = true
+            setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT_MUTED))
+            background = UiHelpers.focusableBg(UiHelpers.COLOR_BG, 8, this@PlayerActivity, UiHelpers.COLOR_BORDER, 1, "#FFFFFF", 2)
+            layoutParams = LinearLayout.LayoutParams(0, UiHelpers.dp(this@PlayerActivity, 40), 1f)
+            setOnClickListener { dialog.dismiss() }
+        })
+        btnRow.addView(Button(this).apply {
+            text = "Save"
+            isAllCaps = false
+            isFocusable = true
+            setTextColor(Color.WHITE)
+            setTypeface(UiHelpers.headingTypeface(), Typeface.BOLD)
+            background = UiHelpers.focusableBg(UiHelpers.COLOR_ACCENT, 8, this@PlayerActivity, UiHelpers.COLOR_ACCENT, 1, "#FFFFFF", 2)
+            layoutParams = LinearLayout.LayoutParams(0, UiHelpers.dp(this@PlayerActivity, 40), 1f).apply {
+                leftMargin = gap
+            }
+            setOnClickListener {
+                val parsed = UserStore.parseTimestampInput(input.text?.toString().orEmpty())
+                if (parsed == null) {
+                    Toast.makeText(this@PlayerActivity, "Enter MM:SS (e.g. 14:32)", Toast.LENGTH_SHORT).show()
+                } else {
+                    resumePositionSec = parsed
+                    resumeBannerDismissed = false
+                    persistCurrentProgress(positionSec = parsed, refreshBar = true)
+                    showTvToast("Saved ${UserStore.formatTimestamp(parsed)}")
+                    dialog.dismiss()
+                }
+            }
+        })
+        panel.addView(btnRow)
+        dialog.setContentView(panel)
+        dialog.show()
+    }
+
     override fun onPause() {
+        persistCurrentProgress(positionSec = if (resumePositionSec > 5L) resumePositionSec else null, refreshBar = false)
         if (!webViewCrashed) webView.onPause()
         super.onPause()
     }
@@ -2702,10 +3778,12 @@ iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#000;}
     }
 
     override fun onDestroy() {
+        persistCurrentProgress(positionSec = if (resumePositionSec > 5L) resumePositionSec else null, refreshBar = false)
         receiveCastCode = null
         castPollHandler.removeCallbacksAndMessages(null)
         hudHandler.removeCallbacksAndMessages(null)
         popupHandler.removeCallbacksAndMessages(null)
+        fallbackHandler.removeCallbacksAndMessages(null)
         if (!webViewCrashed) webView.destroy()
         super.onDestroy()
     }

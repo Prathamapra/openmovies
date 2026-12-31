@@ -2,6 +2,7 @@ import React from 'react';
 import { Trash2 } from 'lucide-react';
 import { Movie } from '../types/movie';
 import { MoviePoster } from '../components/MoviePoster';
+import { readWatchProgress } from '../utils/watchProgress';
 
 interface WatchlistPageProps {
   watchlist: Movie[];
@@ -91,6 +92,7 @@ export const WatchlistPage: React.FC<WatchlistPageProps> = ({
                 onPlay={onPlayMovie}
                 isSaved={isSaved(movie.imdbId)}
                 onToggleSave={onToggleSave}
+                progress={readWatchProgress(movie)}
               />
             ))}
           </div>

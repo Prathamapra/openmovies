@@ -4,17 +4,22 @@ import {
   Bookmark,
   Cast,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
+  Clock,
   Copy,
   Download,
   ExternalLink,
   Maximize2,
   Minimize2,
+  RotateCcw,
   RotateCw,
   Shield,
   ShieldCheck,
   ShieldOff,
+  X,
 } from 'lucide-react';
 import { CURATED_ANIME, CURATED_MOVIES, CURATED_TV_SHOWS } from '../data/movies';
 import { EpisodeInfo, Movie } from '../types/movie';
@@ -43,6 +48,26 @@ import {
   writePairedTvCode,
   writePreferredLanguage,
 } from '../utils/castClient';
+import {
+  EdgeServerHealthMap,
+  fetchEdgeServerHealth,
+  getPrefetchedMetadata,
+  isServerCoolingDown,
+  pickBestHealthySource,
+  readAutoFallback,
+  recordServerFailure,
+  recordServerSuccess,
+  writeAutoFallback,
+} from '../utils/serverHealth';
+import {
+  WatchProgressEntry,
+  formatProgressBadge,
+  formatRelativeTime,
+  formatTimestamp,
+  parseTimestampInput,
+  readWatchProgress,
+  saveWatchProgress,
+} from '../utils/watchProgress';
 
 interface TheaterPlayerProps {
   movie: Movie;
@@ -132,11 +157,88 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
     episode?: number;
   } | null>(null);
   const [playerFillActive, setPlayerFillActive] = useState<boolean>(false);
+  const [autoFallback, setAutoFallback] = useState<boolean>(() => readAutoFallback());
+  const [edgeHealth, setEdgeHealth] = useState<EdgeServerHealthMap>({});
+  const [iframeSlow, setIframeSlow] = useState<boolean>(false);
+  const [healthRevision, setHealthRevision] = useState<number>(0);
+  const [fallbackNotice, setFallbackNotice] = useState<string | null>(null);
+  const [serverPickerOpen, setServerPickerOpen] = useState<boolean>(false);
+  const [episodeRangeIdx, setEpisodeRangeIdx] = useState<number>(0);
+  const [resumeSnapshot, setResumeSnapshot] = useState<WatchProgressEntry | null>(null);
+  const [resumeDismissed, setResumeDismissed] = useState<boolean>(false);
+  const [saveTimeOpen, setSaveTimeOpen] = useState<boolean>(false);
+  const [saveTimeInput, setSaveTimeInput] = useState<string>('');
+  const [saveTimeFeedback, setSaveTimeFeedback] = useState<string | null>(null);
   const playerBoxRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const episodePanelRef = useRef<HTMLDivElement>(null);
+  const slowTimerRef = useRef<number | null>(null);
+  const noticeTimerRef = useRef<number | null>(null);
+  const autoPickedKeyRef = useRef<string>('');
+  const userPickedSourceRef = useRef<boolean>(false);
+  const lastSavedProgressAtRef = useRef<number>(0);
+  const lastProgressMetaKeyRef = useRef<string>('');
+
+  const showFallbackNotice = (msg: string) => {
+    setFallbackNotice(msg);
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+    }
+    noticeTimerRef.current = window.setTimeout(() => {
+      setFallbackNotice(null);
+      noticeTimerRef.current = null;
+    }, 4000);
+  };
 
   useEffect(() => {
-    setEnrichedMovie(movie);
+    let active = true;
+    fetchEdgeServerHealth().then((servers) => {
+      if (active && servers && Object.keys(servers).length > 0) {
+        setEdgeHealth(servers);
+      }
+    });
+    return () => {
+      active = false;
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const cached = getPrefetchedMetadata(movie);
+    const mergedMovie: Movie = cached
+      ? {
+          ...movie,
+          tmdbId: movie.tmdbId || cached.tmdbId,
+          malId: movie.malId || cached.malId,
+          synopsis: movie.synopsis || cached.synopsis,
+          runtime: movie.runtime || cached.runtime,
+          director: movie.director || cached.director,
+          cast: movie.cast || cached.cast || '',
+          rating: movie.rating ?? cached.rating,
+          posterUrl: movie.posterUrl || cached.posterUrl,
+          backdropUrl: movie.backdropUrl || cached.backdropUrl,
+          languages: movie.languages?.length ? movie.languages : cached.languages,
+          regions: movie.regions?.length ? movie.regions : cached.regions,
+          awards: movie.awards || cached.awards,
+          totalEpisodes: movie.totalEpisodes ?? cached.totalEpisodes,
+          episodes: movie.episodes?.length ? movie.episodes : cached.episodes,
+        }
+      : movie;
+    setEnrichedMovie(mergedMovie);
+    const savedProgress = readWatchProgress(movie);
+    setResumeSnapshot(savedProgress);
+    setResumeDismissed(false);
+    setSaveTimeOpen(false);
+    setSaveTimeInput(
+      savedProgress && savedProgress.positionSec > 5
+        ? formatTimestamp(savedProgress.positionSec)
+        : ''
+    );
+    setSaveTimeFeedback(null);
+    const restoredDub = movie.mediaType === 'anime' ? Boolean(savedProgress?.dub) : false;
+    setAnimeDub(restoredDub);
     setSeason(initialSeason);
     setEpisode(initialEpisode);
     setSyncedEpisode(null);
@@ -145,6 +247,10 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
     setPlayerFillActive(false);
     setShowStreamripEmbed(false);
     setManualTmdbInput('');
+    setIframeSlow(false);
+    userPickedSourceRef.current = false;
+    autoPickedKeyRef.current = '';
+    lastProgressMetaKeyRef.current = `${movie.imdbId}:${initialSeason}:${initialEpisode}:${restoredDub ? '1' : '0'}`;
 
     const isItemAnime = movie.mediaType === 'anime';
 
@@ -563,11 +669,33 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
 
       if (data.type === 'vidrift:progress') {
         const ct = typeof data.currentTime === 'number' ? data.currentTime : 0;
+        const dur = typeof data.duration === 'number' ? data.duration : undefined;
         if (ct > 5) {
           try {
             localStorage.setItem(getEventKey(data), String(Math.floor(ct)));
           } catch {
             // Ignore storage quota errors
+          }
+          const now = Date.now();
+          if (now - lastSavedProgressAtRef.current >= 4000) {
+            lastSavedProgressAtRef.current = now;
+            const nextSeason =
+              typeof data.season === 'number' ? data.season : isTv ? displaySeason : undefined;
+            const nextEp =
+              typeof data.episode === 'number'
+                ? data.episode
+                : isTv || isAnime
+                  ? displayEpisode
+                  : undefined;
+            const saved = saveWatchProgress(enrichedMovie, {
+              season: nextSeason,
+              episode: nextEp,
+              dub: isAnime ? animeDub : undefined,
+              serverId: activeSourceId,
+              positionSec: ct,
+              durationSec: dur,
+            });
+            if (saved) setResumeSnapshot(saved);
           }
         }
         return;
@@ -579,6 +707,14 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
         } catch {
           // Ignore storage errors
         }
+        const saved = saveWatchProgress(enrichedMovie, {
+          season: isTv ? displaySeason : undefined,
+          episode: isTv || isAnime ? displayEpisode : undefined,
+          dub: isAnime ? animeDub : undefined,
+          serverId: activeSourceId,
+          positionSec: 0,
+        });
+        if (saved) setResumeSnapshot(saved);
         return;
       }
 
@@ -586,6 +722,14 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
         const nextSeason = typeof data.season === 'number' ? data.season : displaySeason;
         const nextEp = typeof data.episode === 'number' ? data.episode : displayEpisode;
         setSyncedEpisode({ season: nextSeason, episode: nextEp });
+        const saved = saveWatchProgress(enrichedMovie, {
+          season: isTv ? nextSeason : undefined,
+          episode: isTv || isAnime ? nextEp : undefined,
+          dub: isAnime ? animeDub : undefined,
+          serverId: activeSourceId,
+          positionSec: 0,
+        });
+        if (saved) setResumeSnapshot(saved);
         return;
       }
 
@@ -713,6 +857,212 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
   const fallbackTvSource =
     TV_STREAM_SOURCES.find((s) => !s.requiresTmdb) || TV_STREAM_SOURCES[1];
 
+  const selectSourceForCurrentType = (nextId: string, manual = true) => {
+    if (manual) userPickedSourceRef.current = true;
+    setIframeSlow(false);
+    if (isAnime) {
+      setAnimeSourceId(nextId);
+    } else if (isTv) {
+      setTvSourceId(nextId);
+    } else {
+      setMovieSourceId(nextId);
+    }
+  };
+
+  const sourceRefs = useMemo(
+    () => sourcesList.map((s) => ({ id: s.id, label: s.label })),
+    [sourcesList]
+  );
+
+  useEffect(() => {
+    const metaKey = `${enrichedMovie.imdbId}:${displaySeason}:${displayEpisode}:${animeDub ? '1' : '0'}`;
+    if (!lastProgressMetaKeyRef.current) {
+      lastProgressMetaKeyRef.current = metaKey;
+      return;
+    }
+    if (lastProgressMetaKeyRef.current === metaKey) return;
+    lastProgressMetaKeyRef.current = metaKey;
+    const saved = saveWatchProgress(enrichedMovie, {
+      season: isTv ? displaySeason : undefined,
+      episode: isTv || isAnime ? displayEpisode : undefined,
+      dub: isAnime ? animeDub : undefined,
+      serverId: activeSourceId,
+    });
+    if (saved) {
+      setResumeSnapshot(saved);
+      setSaveTimeInput(saved.positionSec > 5 ? formatTimestamp(saved.positionSec) : '');
+    }
+  }, [enrichedMovie, isTv, isAnime, displaySeason, displayEpisode, animeDub, activeSourceId]);
+
+  const handleRestartProgress = () => {
+    try {
+      localStorage.removeItem(progressStorageKey);
+    } catch {
+      // Ignore storage errors
+    }
+    const saved = saveWatchProgress(enrichedMovie, {
+      season: isTv ? displaySeason : undefined,
+      episode: isTv || isAnime ? displayEpisode : undefined,
+      dub: isAnime ? animeDub : undefined,
+      serverId: activeSourceId,
+      positionSec: 0,
+    });
+    setResumeSnapshot(saved);
+    setResumeDismissed(true);
+    setSaveTimeInput('');
+    setSaveTimeFeedback('Reset to 0:00');
+    window.setTimeout(() => setSaveTimeFeedback(null), 2500);
+    setFrameKey((k) => k + 1);
+  };
+
+  const handleSaveManualTimestamp = (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = parseTimestampInput(saveTimeInput);
+    if (parsed === null || parsed < 0) {
+      setSaveTimeFeedback('Enter MM:SS (e.g. 14:32)');
+      window.setTimeout(() => setSaveTimeFeedback(null), 3000);
+      return;
+    }
+    try {
+      if (parsed > 5) {
+        localStorage.setItem(progressStorageKey, String(Math.floor(parsed)));
+      } else {
+        localStorage.removeItem(progressStorageKey);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    const saved = saveWatchProgress(enrichedMovie, {
+      season: isTv ? displaySeason : undefined,
+      episode: isTv || isAnime ? displayEpisode : undefined,
+      dub: isAnime ? animeDub : undefined,
+      serverId: activeSourceId,
+      positionSec: parsed,
+    });
+    if (saved) {
+      setResumeSnapshot(saved);
+      setResumeDismissed(false);
+    }
+    setSaveTimeOpen(false);
+    setSaveTimeInput(parsed > 0 ? formatTimestamp(parsed) : '');
+    setSaveTimeFeedback(`Saved ${formatTimestamp(parsed)}`);
+    window.setTimeout(() => setSaveTimeFeedback(null), 2800);
+  };
+
+  const EP_CHUNK_SIZE = 24;
+  const episodeRanges = useMemo(() => {
+    if (seasonEpisodes.length <= EP_CHUNK_SIZE) return [];
+    const chunks: Array<{ start: number; end: number; label: string }> = [];
+    for (let i = 0; i < seasonEpisodes.length; i += EP_CHUNK_SIZE) {
+      const slice = seasonEpisodes.slice(i, i + EP_CHUNK_SIZE);
+      const first = slice[0].episode;
+      const last = slice[slice.length - 1].episode;
+      chunks.push({ start: i, end: i + slice.length, label: `${first}–${last}` });
+    }
+    return chunks;
+  }, [seasonEpisodes]);
+
+  // Keep the active episode's range tab in view automatically when stepping episodes or changing season
+  useEffect(() => {
+    if (episodeRanges.length === 0) {
+      setEpisodeRangeIdx(0);
+      return;
+    }
+    const foundPos = seasonEpisodes.findIndex((ep) => ep.episode === displayEpisode);
+    if (foundPos >= 0) {
+      const targetChunk = Math.floor(foundPos / EP_CHUNK_SIZE);
+      setEpisodeRangeIdx(targetChunk);
+    }
+  }, [displaySeason, displayEpisode, seasonEpisodes, episodeRanges.length]);
+
+  const visibleSeasonEpisodes = useMemo(() => {
+    if (episodeRanges.length === 0) return seasonEpisodes;
+    const safeIdx = Math.min(episodeRangeIdx, episodeRanges.length - 1);
+    const range = episodeRanges[safeIdx];
+    return seasonEpisodes.slice(range.start, range.end);
+  }, [seasonEpisodes, episodeRanges, episodeRangeIdx]);
+
+  const parseServerMeta = (label: string, fallbackIdx: number) => {
+    const match = label.match(/^Server\s+(\d+)\s*·\s*(.+)$/i);
+    if (match) {
+      return {
+        num: match[1].padStart(2, '0'),
+        name: match[2].trim(),
+      };
+    }
+    return {
+      num: String(fallbackIdx + 1).padStart(2, '0'),
+      name: label,
+    };
+  };
+
+  const activeHostLabel = useMemo(() => {
+    if (!embedUrl) return null;
+    try {
+      return new URL(embedUrl).hostname.replace(/^www\./, '');
+    } catch {
+      return null;
+    }
+  }, [embedUrl]);
+
+  const scrollToEpisodes = () => {
+    episodePanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const handleTryNextHealthyServer = (markCurrentFailed: boolean) => {
+    if (sourceRefs.length <= 1) return;
+    if (markCurrentFailed) {
+      recordServerFailure(activeSourceId);
+      setHealthRevision((r) => r + 1);
+    }
+    const next = pickBestHealthySource(sourceRefs, edgeHealth, {
+      afterSourceId: activeSourceId,
+    });
+    if (next && next.id !== activeSourceId) {
+      selectSourceForCurrentType(next.id, false);
+      showFallbackNotice(`Switched to ${next.label}`);
+    }
+  };
+
+  // Auto-skip known down/cooling servers once per title open while preserving canonical 1–9 order
+  useEffect(() => {
+    if (!autoFallback || userPickedSourceRef.current || sourceRefs.length <= 1) return;
+    const titleKey = `${enrichedMovie.imdbId}:${isAnime ? 'anime' : isTv ? 'tv' : 'movie'}`;
+    if (autoPickedKeyRef.current === titleKey && !isServerCoolingDown(activeSourceId, Date.now(), edgeHealth)) {
+      return;
+    }
+    if (!isServerCoolingDown(activeSourceId, Date.now(), edgeHealth)) {
+      autoPickedKeyRef.current = titleKey;
+      return;
+    }
+    const best = pickBestHealthySource(sourceRefs, edgeHealth);
+    autoPickedKeyRef.current = titleKey;
+    if (best && best.id !== activeSourceId) {
+      selectSourceForCurrentType(best.id, false);
+      showFallbackNotice(`Auto-skipped slow server — using ${best.label}`);
+    }
+  }, [enrichedMovie.imdbId, isAnime, isTv, autoFallback, edgeHealth, activeSourceId, sourceRefs]);
+
+  // Detect slow/stalled embed loads and surface a 1-tap "Try next server" banner
+  useEffect(() => {
+    if (slowTimerRef.current !== null) {
+      window.clearTimeout(slowTimerRef.current);
+      slowTimerRef.current = null;
+    }
+    setIframeSlow(false);
+    if (!embedUrl) return;
+    slowTimerRef.current = window.setTimeout(() => {
+      setIframeSlow(true);
+      slowTimerRef.current = null;
+    }, 8000);
+    return () => {
+      if (slowTimerRef.current !== null) {
+        window.clearTimeout(slowTimerRef.current);
+        slowTimerRef.current = null;
+      }
+    };
+  }, [embedUrl, frameKey]);
+
   const lastCastKeyRef = useRef<string>('');
   useEffect(() => {
     if (!pairedTvCode || !castAutoSync) return;
@@ -763,7 +1113,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
           Back to catalog
         </button>
 
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0 sm:flex-wrap max-w-full">
+        <div className="flex flex-wrap items-center gap-2 max-w-full">
           <button
             type="button"
             onClick={() => setFrameKey((k) => k + 1)}
@@ -939,13 +1289,29 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                   : undefined
               }
               onLoad={() => {
+                if (slowTimerRef.current !== null) {
+                  window.clearTimeout(slowTimerRef.current);
+                  slowTimerRef.current = null;
+                }
+                setIframeSlow(false);
+                recordServerSuccess(activeSourceId);
+                setHealthRevision((r) => r + 1);
                 if (!activeSourceId.startsWith('vidrift-')) return;
                 iframeRef.current?.contentWindow?.postMessage(
                   { type: 'vidrift:get-state' },
                   VIDRIFT_ORIGIN
                 );
                 try {
-                  const savedPos = Number(localStorage.getItem(progressStorageKey));
+                  let savedPos = Number(localStorage.getItem(progressStorageKey));
+                  if (!(savedPos > 5) && resumeSnapshot && resumeSnapshot.positionSec > 5) {
+                    const sameEpisode = isTv
+                      ? (resumeSnapshot.season || 1) === displaySeason &&
+                        (resumeSnapshot.episode || 1) === displayEpisode
+                      : isAnime
+                        ? (resumeSnapshot.episode || 1) === displayEpisode
+                        : true;
+                    if (sameEpisode) savedPos = resumeSnapshot.positionSec;
+                  }
                   if (savedPos > 5) {
                     iframeRef.current?.contentWindow?.postMessage(
                       { type: 'vidrift:resume', currentTime: savedPos },
@@ -1027,6 +1393,28 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
               )}
             </div>
           )}
+
+          {(iframeSlow || fallbackNotice) && (
+            <div className="pointer-events-none absolute top-3 right-3 z-20 flex flex-col items-end gap-2 max-w-[calc(100%-24px)]">
+              {fallbackNotice && (
+                <div className="rounded-md border border-white/20 bg-black/85 px-3 py-1.5 text-[11px] font-medium text-neutral-100 backdrop-blur-sm">
+                  {fallbackNotice}
+                </div>
+              )}
+              {iframeSlow && sourcesList.length > 1 && (
+                <div className="pointer-events-auto flex items-center gap-2 rounded-lg border border-amber-400/40 bg-black/90 px-3 py-2 text-xs text-neutral-100 shadow-lg backdrop-blur-sm">
+                  <span className="text-[11px] text-amber-200">Slow response</span>
+                  <button
+                    type="button"
+                    onClick={() => handleTryNextHealthyServer(true)}
+                    className="rounded-md bg-[var(--om-accent)] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[var(--om-accent-hover)] transition-colors whitespace-nowrap"
+                  >
+                    Try next server
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="px-4 sm:px-0">
@@ -1047,65 +1435,382 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
           </div>
         )}
 
-        {/* Source Switcher Strip */}
-        <div className="mt-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-          <span className="text-xs text-[var(--om-text-muted)] min-w-0 truncate">
-            Active embed:{' '}
-            <span className="font-mono text-[var(--om-text-secondary)]">
-              {embedUrl || (resolvingDetails ? 'Resolving TMDB ID...' : 'Waiting for TMDB ID')}
-            </span>
-          </span>
-          <div className="flex items-center gap-2 w-full lg:w-auto">
-            <div className="flex items-center gap-1 p-1 rounded-lg bg-[var(--om-surface)] border border-[var(--om-border)] overflow-x-auto no-scrollbar max-w-full flex-1 lg:flex-initial">
-              {sourcesList.map((source) => {
+        {/* Compact Server Bar (opens symmetrical 3x3 / 2-col grid on click) & Quick TV/Anime Controls */}
+        <div className="mt-3 rounded-xl border border-[var(--om-border)] bg-[var(--om-surface)] p-2.5 sm:p-3 space-y-2.5">
+          {/* Single Compact Control Row */}
+          <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
+            {(() => {
+              const activeIdx = Math.max(
+                0,
+                sourcesList.findIndex((s) => s.id === activeSourceId)
+              );
+              const activeSource = sourcesList[activeIdx] || sourcesList[0];
+              const activeMeta = parseServerMeta(activeSource.label, activeIdx);
+              const activeCooling =
+                healthRevision >= 0 && isServerCoolingDown(activeSourceId, Date.now(), edgeHealth);
+              return (
+                <button
+                  type="button"
+                  onClick={() => setServerPickerOpen((o) => !o)}
+                  aria-expanded={serverPickerOpen}
+                  aria-label="Change streaming server"
+                  className={`flex-1 min-w-0 inline-flex items-center justify-between gap-2.5 rounded-lg border px-3 py-2 min-h-[38px] text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--om-accent)] ${
+                    serverPickerOpen
+                      ? 'border-[var(--om-accent)] bg-[var(--om-accent)]/12 text-[var(--om-text)]'
+                      : 'border-[var(--om-border-strong)] bg-[var(--om-bg)] text-[var(--om-text)] hover:border-[var(--om-accent)]'
+                  }`}
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <span
+                      className={`h-2 w-2 rounded-full shrink-0 ${
+                        activeCooling ? 'bg-amber-400' : 'bg-emerald-400'
+                      }`}
+                    />
+                    <span className="font-mono text-[11px] font-bold text-[var(--om-text-muted)] tabular-nums shrink-0">
+                      {activeMeta.num}
+                    </span>
+                    <span className="text-xs sm:text-[13px] font-semibold truncate">
+                      {activeMeta.name}
+                    </span>
+                    {activeHostLabel && (
+                      <span className="hidden md:inline font-mono text-[11px] text-[var(--om-text-dim)] truncate">
+                        · {activeHostLabel}
+                      </span>
+                    )}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--om-text-muted)] shrink-0">
+                    <span className="hidden sm:inline">{serverPickerOpen ? 'Close' : 'Change'}</span>
+                    {serverPickerOpen ? (
+                      <ChevronUp className="w-3.5 h-3.5" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    )}
+                  </span>
+                </button>
+              );
+            })()}
+
+            {sourcesList.length > 1 && (
+              <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
+                <button
+                  type="button"
+                  onClick={() => handleTryNextHealthyServer(iframeSlow)}
+                  className="flex-1 sm:flex-initial inline-flex items-center justify-center rounded-lg border border-[var(--om-border)] bg-[var(--om-bg)] px-3 py-2 min-h-[38px] text-xs font-medium text-[var(--om-text-secondary)] hover:border-[var(--om-border-strong)] hover:text-[var(--om-text)] transition-colors whitespace-nowrap"
+                >
+                  Next server
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !autoFallback;
+                    setAutoFallback(next);
+                    writeAutoFallback(next);
+                  }}
+                  title="Automatically skip servers that recently failed or timed out"
+                  className={`flex-1 sm:flex-initial inline-flex items-center justify-center rounded-lg border px-3 py-2 min-h-[38px] text-xs font-medium transition-colors whitespace-nowrap ${
+                    autoFallback
+                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:border-emerald-400/70'
+                      : 'border-[var(--om-border)] bg-[var(--om-bg)] text-[var(--om-text-muted)] hover:border-[var(--om-border-strong)] hover:text-[var(--om-text-secondary)]'
+                  }`}
+                >
+                  Auto-skip: {autoFallback ? 'On' : 'Off'}
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Compact Resume / Save-Time Bar */}
+          {(() => {
+            const hasSavedResume = Boolean(
+              resumeSnapshot &&
+                !resumeDismissed &&
+                (resumeSnapshot.positionSec > 5 ||
+                  ((isTv || isAnime) &&
+                    ((resumeSnapshot.episode || 1) > 1 || (resumeSnapshot.season || 1) > 1)))
+            );
+            const badgeText = resumeSnapshot ? formatProgressBadge(resumeSnapshot) : '';
+            const relText = resumeSnapshot ? formatRelativeTime(resumeSnapshot.updatedAt) : '';
+
+            return (
+              <div className="border-t border-[var(--om-border)] pt-2 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-1.5 min-w-0 text-[var(--om-text-muted)]">
+                    <Clock className="w-3.5 h-3.5 shrink-0 text-[var(--om-accent)]" />
+                    {hasSavedResume ? (
+                      <span className="truncate">
+                        Last seen{' '}
+                        <span className="font-mono font-semibold text-[var(--om-text)] tabular-nums">
+                          {badgeText ||
+                            (isAnime
+                              ? `Ep ${resumeSnapshot?.episode || 1}`
+                              : isTv
+                                ? `S${resumeSnapshot?.season || 1} E${resumeSnapshot?.episode || 1}`
+                                : 'started')}
+                        </span>
+                        {relText ? ` · ${relText}` : ''}
+                      </span>
+                    ) : (
+                      <span className="truncate">
+                        {saveTimeFeedback ||
+                          (isAnime
+                            ? `Watching Ep ${displayEpisode} · save time for any server`
+                            : isTv
+                              ? `Watching S${displaySeason} E${displayEpisode} · save time for any server`
+                              : 'Save your timestamp to resume later')}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {saveTimeFeedback && hasSavedResume && (
+                      <span className="text-[11px] font-medium text-emerald-400">
+                        {saveTimeFeedback}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSaveTimeOpen((open) => {
+                          const next = !open;
+                          if (next && resumeSnapshot && resumeSnapshot.positionSec > 5) {
+                            setSaveTimeInput(formatTimestamp(resumeSnapshot.positionSec));
+                          }
+                          return next;
+                        });
+                      }}
+                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                        saveTimeOpen
+                          ? 'border-[var(--om-accent)] bg-[var(--om-accent)]/15 text-[var(--om-text)]'
+                          : 'border-[var(--om-border)] bg-[var(--om-bg)] text-[var(--om-text-secondary)] hover:border-[var(--om-border-strong)] hover:text-[var(--om-text)]'
+                      }`}
+                    >
+                      Save time
+                    </button>
+                    {hasSavedResume && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={handleRestartProgress}
+                          title="Reset saved timestamp to 0:00"
+                          className="inline-flex items-center gap-1 rounded-md border border-[var(--om-border)] bg-[var(--om-bg)] px-2 py-1 text-[11px] font-medium text-[var(--om-text-muted)] hover:border-[var(--om-border-strong)] hover:text-[var(--om-text)] transition-colors whitespace-nowrap"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          Restart
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setResumeDismissed(true)}
+                          aria-label="Hide resume notice"
+                          className="inline-flex items-center justify-center rounded-md border border-transparent p-1 text-[var(--om-text-dim)] hover:text-[var(--om-text)] transition-colors"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {saveTimeOpen && (
+                  <form
+                    onSubmit={handleSaveManualTimestamp}
+                    className="flex items-center gap-2"
+                  >
+                    <input
+                      type="text"
+                      value={saveTimeInput}
+                      onChange={(e) => setSaveTimeInput(e.target.value)}
+                      placeholder="e.g. 14:32 or 1:05:20"
+                      className="flex-1 min-w-0 rounded-md border border-[var(--om-border-strong)] bg-[var(--om-bg)] px-2.5 py-1.5 font-mono text-base sm:text-xs text-[var(--om-text)] placeholder:text-[var(--om-text-dim)] focus:border-[var(--om-accent)] focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      className="rounded-md bg-[var(--om-accent)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 transition-opacity whitespace-nowrap"
+                    >
+                      Save
+                    </button>
+                  </form>
+                )}
+              </div>
+            );
+          })()}
+
+          {/* Expandable Symmetrical Server Grid: exact 3x3 for Movies/TV, 2-col for Anime */}
+          {serverPickerOpen && (
+            <div
+              role="radiogroup"
+              aria-label="Streaming servers"
+              className={`border-t border-[var(--om-border)] pt-2.5 grid gap-2 ${
+                isAnime ? 'grid-cols-2' : 'grid-cols-3'
+              }`}
+            >
+              {sourcesList.map((source, idx) => {
                 const active = source.id === activeSourceId;
+                const cooling =
+                  healthRevision >= 0 && isServerCoolingDown(source.id, Date.now(), edgeHealth);
+                const missingReq = isAnime
+                  ? Boolean((source as { requiresMal?: boolean }).requiresMal && !resolvedMalId)
+                  : Boolean((source as { requiresTmdb?: boolean }).requiresTmdb && !enrichedMovie.tmdbId);
+                const meta = parseServerMeta(source.label, idx);
+                const statusHint = active
+                  ? 'Active'
+                  : missingReq
+                    ? resolvingDetails
+                      ? 'Resolving'
+                      : isAnime
+                        ? 'Needs MAL'
+                        : 'Needs TMDB'
+                    : cooling
+                      ? 'Slow'
+                      : 'Ready';
+
                 return (
                   <button
                     key={source.id}
                     type="button"
-                    onClick={() =>
-                      isAnime
-                        ? setAnimeSourceId(source.id)
-                        : isTv
-                          ? setTvSourceId(source.id)
-                          : setMovieSourceId(source.id)
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => {
+                      selectSourceForCurrentType(source.id, true);
+                      setServerPickerOpen(false);
+                    }}
+                    title={
+                      cooling
+                        ? 'Recently slow or unreachable — click to retry anyway'
+                        : missingReq
+                          ? isAnime
+                            ? 'Requires MyAnimeList ID'
+                            : 'Requires TMDB ID'
+                          : source.label
                     }
-                    className={`rounded-md px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
-                      active ? 'bg-[var(--om-accent)] text-white' : 'text-[#999999] hover:text-neutral-200'
+                    className={`flex flex-col items-start justify-between rounded-lg border px-2.5 sm:px-3.5 py-2 min-h-[50px] text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--om-accent)] ${
+                      active
+                        ? 'border-[var(--om-accent)] bg-[var(--om-accent)] text-white shadow-sm'
+                        : cooling
+                          ? 'border-[var(--om-border)] bg-[var(--om-bg)]/60 text-[var(--om-text-muted)] opacity-60 hover:opacity-100 hover:border-[var(--om-border-strong)]'
+                          : 'border-[var(--om-border)] bg-[var(--om-bg)] text-[var(--om-text-secondary)] hover:border-[var(--om-border-strong)] hover:text-[var(--om-text)]'
                     }`}
                   >
-                    {source.label}
+                    <div className="flex w-full items-center justify-between gap-1.5">
+                      <span
+                        className={`font-mono text-[10px] font-bold tabular-nums ${
+                          active ? 'text-white/90' : 'text-[var(--om-text-dim)]'
+                        }`}
+                      >
+                        {meta.num}
+                      </span>
+                      <span
+                        className={`text-[10px] font-medium truncate ${
+                          active
+                            ? 'text-white/85'
+                            : missingReq
+                              ? 'text-amber-300/80'
+                              : cooling
+                                ? 'text-amber-300/70'
+                                : 'text-emerald-400/75'
+                        }`}
+                      >
+                        {statusHint}
+                      </span>
+                    </div>
+                    <span className="mt-0.5 w-full truncate text-xs sm:text-[13px] font-semibold leading-tight">
+                      {meta.name}
+                    </span>
                   </button>
                 );
               })}
             </div>
-            {sourcesList.length > 1 && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (isAnime) {
-                    const idx = ANIME_STREAM_SOURCES.findIndex(
-                      (s) => s.id === activeAnimeSource.id
-                    );
-                    setAnimeSourceId(
-                      ANIME_STREAM_SOURCES[(idx + 1) % ANIME_STREAM_SOURCES.length].id
-                    );
-                  } else if (isTv) {
-                    const idx = TV_STREAM_SOURCES.findIndex((s) => s.id === activeTvSource.id);
-                    setTvSourceId(TV_STREAM_SOURCES[(idx + 1) % TV_STREAM_SOURCES.length].id);
-                  } else {
-                    const idx = MOVIE_STREAM_SOURCES.findIndex((s) => s.id === activeMovieSource.id);
-                    setMovieSourceId(
-                      MOVIE_STREAM_SOURCES[(idx + 1) % MOVIE_STREAM_SOURCES.length].id
-                    );
-                  }
-                }}
-                className="rounded-lg border border-[var(--om-border)] bg-[var(--om-surface)] px-3 py-2 min-h-[40px] text-xs font-medium text-[var(--om-text-secondary)] hover:border-[var(--om-border-strong)] hover:text-[var(--om-text)] transition-colors whitespace-nowrap shrink-0"
-              >
-                Next server
-              </button>
-            )}
-          </div>
+          )}
+
+          {/* Inline Quick Access Bar for TV Series & Anime */}
+          {(isTv || isAnime) && (
+            <div className="border-t border-[var(--om-border)] pt-3 grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
+              {isAnime ? (
+                <div className="md:col-span-4 grid grid-cols-2 gap-1 rounded-lg border border-[var(--om-border)] bg-[var(--om-bg)] p-1">
+                  <button
+                    type="button"
+                    onClick={() => setAnimeDub(false)}
+                    className={`rounded-md py-1.5 text-xs font-semibold transition-colors ${
+                      !animeDub
+                        ? 'bg-[var(--om-accent)] text-white'
+                        : 'text-[var(--om-text-muted)] hover:text-[var(--om-text)]'
+                    }`}
+                  >
+                    Sub
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAnimeDub(true)}
+                    className={`rounded-md py-1.5 text-xs font-semibold transition-colors ${
+                      animeDub
+                        ? 'bg-[var(--om-accent)] text-white'
+                        : 'text-[var(--om-text-muted)] hover:text-[var(--om-text)]'
+                    }`}
+                  >
+                    Dub
+                  </button>
+                </div>
+              ) : (
+                <div className="md:col-span-4 flex items-center gap-2">
+                  <label htmlFor="quick-season-select" className="text-xs font-medium text-[var(--om-text-muted)] shrink-0">
+                    Season
+                  </label>
+                  <select
+                    id="quick-season-select"
+                    value={displaySeason}
+                    onChange={(e) => {
+                      const nextSeason = Number(e.target.value) || 1;
+                      setSyncedEpisode(null);
+                      setSeason(nextSeason);
+                      const firstInSeason = (enrichedMovie.episodes || []).find(
+                        (ep) => ep.season === nextSeason
+                      );
+                      setEpisode(firstInSeason ? firstInSeason.episode : 1);
+                    }}
+                    className="w-full rounded-lg border border-[var(--om-border)] bg-[var(--om-bg)] px-3 py-2 min-h-[38px] text-xs font-medium text-[var(--om-text)] focus:border-[var(--om-accent)] focus:outline-none"
+                  >
+                    {seasonsList.map((sNum) => (
+                      <option key={sNum} value={sNum}>
+                        Season {sNum}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div className="md:col-span-5 grid grid-cols-3 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleStepEpisode(-1)}
+                  disabled={(isAnime || displaySeason <= 1) && displayEpisode <= 1}
+                  className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--om-border)] bg-[var(--om-bg)] px-2 py-2 min-h-[38px] text-xs font-medium text-[var(--om-text-secondary)] hover:border-[var(--om-border-strong)] hover:text-[var(--om-text)] disabled:opacity-40 transition-colors"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  Prev
+                </button>
+                <div className="inline-flex items-center justify-center rounded-lg border border-[var(--om-border)] bg-[var(--om-surface-alt)] px-2 py-2 min-h-[38px] font-mono text-xs font-bold text-[var(--om-text)] tabular-nums truncate">
+                  {isAnime ? `Ep ${displayEpisode}` : `S${displaySeason} E${displayEpisode}`}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleStepEpisode(1)}
+                  className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--om-border)] bg-[var(--om-bg)] px-2 py-2 min-h-[38px] text-xs font-medium text-[var(--om-text-secondary)] hover:border-[var(--om-border-strong)] hover:text-[var(--om-text)] transition-colors"
+                >
+                  Next
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="md:col-span-3">
+                <button
+                  type="button"
+                  onClick={scrollToEpisodes}
+                  className="w-full inline-flex items-center justify-center rounded-lg border border-[var(--om-border-strong)] bg-[var(--om-bg)] px-3 py-2 min-h-[38px] text-xs font-semibold text-[var(--om-text)] hover:border-[var(--om-accent)] transition-colors whitespace-nowrap"
+                >
+                  All episodes{seasonEpisodes.length > 0 ? ` (${seasonEpisodes.length})` : ''}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {showDownloadPanel && (
@@ -1304,7 +2009,10 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
 
         {/* TV Season & Episode Navigator OR Anime Episode Navigator */}
         {(isTv || isAnime) && (
-          <div className="mt-8 rounded-lg border border-[var(--om-border)] bg-[var(--om-surface)] p-5 sm:p-6 space-y-5">
+          <div
+            ref={episodePanelRef}
+            className="mt-6 scroll-mt-20 rounded-xl border border-[var(--om-border)] bg-[var(--om-surface)] p-4 sm:p-6 space-y-5"
+          >
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h2 className="font-display text-lg font-semibold text-[var(--om-text)]">
@@ -1319,35 +2027,12 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                {isAnime && (
-                  <div className="inline-flex items-center rounded-lg border border-[var(--om-border)] bg-[var(--om-bg)] p-1">
-                    <button
-                      type="button"
-                      onClick={() => setAnimeDub(false)}
-                      className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                        !animeDub ? 'bg-[var(--om-accent)] text-white' : 'text-[#999999] hover:text-neutral-200'
-                      }`}
-                    >
-                      Sub
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setAnimeDub(true)}
-                      className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                        animeDub ? 'bg-[var(--om-accent)] text-white' : 'text-[#999999] hover:text-neutral-200'
-                      }`}
-                    >
-                      Dub
-                    </button>
-                  </div>
-                )}
-
+              <div className="grid grid-cols-2 gap-2 w-full sm:w-auto shrink-0">
                 <button
                   type="button"
                   onClick={() => handleStepEpisode(-1)}
                   disabled={(isAnime || displaySeason <= 1) && displayEpisode <= 1}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--om-border)] bg-[var(--om-bg)] px-3.5 py-2 min-h-[42px] text-xs font-medium text-[var(--om-text-secondary)] hover:border-[var(--om-border-strong)] disabled:opacity-40 transition-colors whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--om-border)] bg-[var(--om-bg)] px-3.5 py-2 min-h-[40px] text-xs font-medium text-[var(--om-text-secondary)] hover:border-[var(--om-border-strong)] disabled:opacity-40 transition-colors whitespace-nowrap"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                   Prev Ep
@@ -1355,7 +2040,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                 <button
                   type="button"
                   onClick={() => handleStepEpisode(1)}
-                  className="inline-flex items-center gap-1 rounded-lg bg-[var(--om-accent)] px-3.5 py-2 min-h-[42px] text-xs font-semibold text-white hover:bg-[var(--om-accent-hover)] transition-colors whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1 rounded-lg bg-[var(--om-accent)] px-3.5 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[var(--om-accent-hover)] transition-colors whitespace-nowrap"
                 >
                   Next Ep
                   <ChevronRight className="w-3.5 h-3.5" />
@@ -1363,10 +2048,10 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
               </div>
             </div>
 
-            {/* Season Tabs (TV) + Manual Episode Jump */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--om-border)] pt-4">
-              {isTv ? (
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full pb-1">
+            {/* Symmetrical Season Grid (TV) + Range Tabs + Manual Episode Jump */}
+            <div className="space-y-3 border-t border-[var(--om-border)] pt-4">
+              {isTv && seasonsList.length > 1 && (
+                <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-2">
                   {seasonsList.map((sNum) => (
                     <button
                       key={sNum}
@@ -1379,64 +2064,85 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                         );
                         setEpisode(firstInSeason ? firstInSeason.episode : 1);
                       }}
-                      className={`rounded-lg px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 text-xs font-medium transition-colors whitespace-nowrap shrink-0 tabular-nums ${
+                      className={`rounded-lg border px-2.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap tabular-nums ${
                         displaySeason === sNum
-                          ? 'bg-[var(--om-inverted-bg)] text-[var(--om-inverted-text)]'
-                          : 'bg-[var(--om-bg)] text-[var(--om-text-muted)] border border-[var(--om-border)] hover:text-[var(--om-text)]'
+                          ? 'border-[var(--om-inverted-bg)] bg-[var(--om-inverted-bg)] text-[var(--om-inverted-text)]'
+                          : 'border-[var(--om-border)] bg-[var(--om-bg)] text-[var(--om-text-muted)] hover:border-[var(--om-border-strong)] hover:text-[var(--om-text)]'
                       }`}
                     >
                       Season {sNum}
                     </button>
                   ))}
                 </div>
-              ) : (
-                <span className="text-xs text-[var(--om-text-muted)]">
-                  Select an episode below or jump directly by episode number.
-                </span>
               )}
 
-              <div className="flex items-center gap-2 text-xs text-[var(--om-text-muted)]">
-                {isTv && (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                {episodeRanges.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {episodeRanges.map((range, idx) => (
+                      <button
+                        key={range.label}
+                        type="button"
+                        onClick={() => setEpisodeRangeIdx(idx)}
+                        className={`rounded-md border px-2.5 py-1.5 font-mono text-[11px] font-medium tabular-nums transition-colors ${
+                          episodeRangeIdx === idx
+                            ? 'border-[var(--om-accent)] bg-[var(--om-accent)]/15 text-[var(--om-text)]'
+                            : 'border-[var(--om-border)] bg-[var(--om-bg)] text-[var(--om-text-muted)] hover:text-[var(--om-text)]'
+                        }`}
+                      >
+                        {range.label}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <span className="text-xs text-[var(--om-text-muted)]">
+                    Select an episode below or jump by number.
+                  </span>
+                )}
+
+                <div className="flex items-center gap-2 text-xs text-[var(--om-text-muted)]">
+                  {isTv && (
+                    <label className="flex items-center gap-1.5">
+                      <span>S</span>
+                      <input
+                        type="number"
+                        min={1}
+                        value={displaySeason}
+                        onChange={(e) => {
+                          setSyncedEpisode(null);
+                          setSeason(Math.max(1, Number(e.target.value) || 1));
+                        }}
+                        className="w-14 rounded-md border border-[var(--om-border)] bg-[var(--om-bg)] px-2 py-1.5 text-base sm:text-xs text-[var(--om-text)] tabular-nums focus:border-[var(--om-accent)] focus:outline-none"
+                      />
+                    </label>
+                  )}
                   <label className="flex items-center gap-1.5">
-                    <span>S</span>
+                    <span>{isAnime ? 'Jump Ep' : 'E'}</span>
                     <input
                       type="number"
                       min={1}
-                      value={displaySeason}
+                      value={displayEpisode}
                       onChange={(e) => {
                         setSyncedEpisode(null);
-                        setSeason(Math.max(1, Number(e.target.value) || 1));
+                        setEpisode(Math.max(1, Number(e.target.value) || 1));
                       }}
-                      className="w-14 rounded-md border border-[var(--om-border)] bg-[var(--om-bg)] px-2 py-1.5 text-base sm:text-xs text-[var(--om-text)] tabular-nums focus:border-[var(--om-accent)] focus:outline-none"
+                      className="w-16 rounded-md border border-[var(--om-border)] bg-[var(--om-bg)] px-2 py-1.5 text-base sm:text-xs text-[var(--om-text)] tabular-nums focus:border-[var(--om-accent)] focus:outline-none"
                     />
                   </label>
-                )}
-                <label className="flex items-center gap-1.5">
-                  <span>{isAnime ? 'Episode' : 'E'}</span>
-                  <input
-                    type="number"
-                    min={1}
-                    value={displayEpisode}
-                    onChange={(e) => {
-                      setSyncedEpisode(null);
-                      setEpisode(Math.max(1, Number(e.target.value) || 1));
-                    }}
-                    className="w-16 rounded-md border border-[var(--om-border)] bg-[var(--om-bg)] px-2 py-1.5 text-base sm:text-xs text-[var(--om-text)] tabular-nums focus:border-[var(--om-accent)] focus:outline-none"
-                  />
-                </label>
+                </div>
               </div>
             </div>
 
-            {/* Episodes Grid */}
-            {seasonEpisodes.length > 0 && (
+            {/* Symmetrical Episodes Grid */}
+            {visibleSeasonEpisodes.length > 0 && (
               <div
                 className={
                   isAnime
-                    ? 'grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-2 max-h-[260px] overflow-y-auto pr-1'
-                    : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-[320px] overflow-y-auto pr-1'
+                    ? 'grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 gap-2'
+                    : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5'
                 }
               >
-                {seasonEpisodes.map((ep) => {
+                {visibleSeasonEpisodes.map((ep) => {
                   const isCurrent = isAnime
                     ? ep.episode === displayEpisode
                     : ep.season === displaySeason && ep.episode === displayEpisode;
@@ -1448,7 +2154,7 @@ export const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                         setSyncedEpisode(null);
                         setEpisode(ep.episode);
                       }}
-                      className={`rounded-lg border px-2.5 py-2 text-xs font-mono tabular-nums transition-colors ${
+                      className={`rounded-lg border px-2.5 py-2.5 text-xs font-mono tabular-nums transition-colors ${
                         isCurrent
                           ? 'border-[var(--om-accent)] bg-[var(--om-accent)] text-white font-semibold'
                           : 'border-[var(--om-border)] bg-[var(--om-bg)] text-[var(--om-text-secondary)] hover:border-[var(--om-border-strong)] hover:text-[var(--om-text)]'
