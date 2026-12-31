@@ -4197,7 +4197,7 @@ class PlayerActivity : AppCompatActivity() {
         }
         topRow.addView(TextView(this).apply {
             text = num
-            setTextColor(if (active) Color.parseColor("#E6FFFFFF") else Color.parseColor(UiHelpers.COLOR_TEXT_DIM))
+            setTextColor(if (active) Color.parseColor("#E6FFFFFF") else Color.parseColor(UiHelpers.COLOR_HINT))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
             setTypeface(UiHelpers.monoTypeface(), Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -6586,7 +6586,7 @@ window.addEventListener('message', function(e) {
             hint = "e.g. 14:32 or 1:05:20"
             setText(if (resumePositionSec > 5L) UserStore.formatTimestamp(resumePositionSec) else "")
             setTextColor(Color.parseColor(UiHelpers.COLOR_TEXT))
-            setHintTextColor(Color.parseColor(UiHelpers.COLOR_TEXT_DIM))
+            setHintTextColor(Color.parseColor(UiHelpers.COLOR_HINT))
             setSingleLine(true)
             setTypeface(UiHelpers.monoTypeface(), Typeface.BOLD)
             setPadding(UiHelpers.dp(this@PlayerActivity, 12), UiHelpers.dp(this@PlayerActivity, 10), UiHelpers.dp(this@PlayerActivity, 12), UiHelpers.dp(this@PlayerActivity, 10))
